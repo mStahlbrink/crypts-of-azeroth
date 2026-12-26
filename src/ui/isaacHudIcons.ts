@@ -26,7 +26,24 @@ export type IsaacStatIconId =
 
 export type IsaacPickupIconId = 'coin' | 'bomb' | 'key' | 'hard_mode' | 'boss_rush' | 'curse';
 
-export type IsaacRoomBadgeId = 'boss' | 'treasure' | 'shop' | 'secret' | 'cursed' | 'observatory' | 'event';
+export type IsaacRoomBadgeId =
+  | 'boss'
+  | 'treasure'
+  | 'shop'
+  | 'secret'
+  | 'super_secret'
+  | 'cursed'
+  | 'sacrifice'
+  | 'challenge'
+  | 'boss_challenge'
+  | 'arcade'
+  | 'library'
+  | 'vault'
+  | 'bedroom'
+  | 'dice'
+  | 'miniboss'
+  | 'observatory'
+  | 'event';
 
 export function isaacHeartSvg(kind: IsaacHeartKind, mantle = false): string {
   // 15x13 classic Isaac chunky pixel heart silhouette
@@ -294,20 +311,102 @@ export function isaacRoomBadgeSvg(kind: IsaacRoomBadgeId): string {
         <rect x="4" y="3" width="2" height="4" fill="#a16207"/>
       </svg>`;
     case 'secret':
-      // Classic ? mark inside Secret Room
+      // Classic bright white ? mark inside Secret Room
       return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
-        <rect x="3" y="1" width="4" height="1.5" fill="#e2e8f0"/>
-        <rect x="6" y="2" width="1.5" height="2" fill="#e2e8f0"/>
-        <rect x="4.5" y="4" width="2" height="2" fill="#e2e8f0"/>
-        <rect x="4.5" y="7" width="1.5" height="1.5" fill="#e2e8f0"/>
+        <rect x="3" y="1" width="4" height="1.5" fill="#f8fafc"/>
+        <rect x="6" y="2" width="1.5" height="2" fill="#f8fafc"/>
+        <rect x="4.5" y="4" width="2" height="2" fill="#f8fafc"/>
+        <rect x="4.5" y="7" width="1.5" height="1.5" fill="#f8fafc"/>
+      </svg>`;
+    case 'super_secret':
+      // Dark lavender/silver ? mark inside Super Secret Room
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="3" y="1" width="4" height="1.5" fill="#c084fc"/>
+        <rect x="6" y="2" width="1.5" height="2" fill="#c084fc"/>
+        <rect x="4.5" y="4" width="2" height="2" fill="#a855f7"/>
+        <rect x="4.5" y="7" width="1.5" height="1.5" fill="#c084fc"/>
       </svg>`;
     case 'cursed':
-      // Spiked purple skull inside Curse Room
+      // Spiked crimson skull inside Curse Room
       return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
-        <rect x="2" y="2" width="6" height="6" fill="#c084fc"/>
+        <rect x="2" y="2" width="6" height="6" fill="#f43f5e"/>
         <rect x="3" y="3" width="1.5" height="1.5" fill="#090a0f"/>
         <rect x="5.5" y="3" width="1.5" height="1.5" fill="#090a0f"/>
         <rect x="3.5" y="6" width="3" height="1" fill="#090a0f"/>
+      </svg>`;
+    case 'sacrifice':
+      // Crimson Blood-Spike Cross inside Sacrifice Room
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="4" y="1" width="2" height="8" fill="#dc2626"/>
+        <rect x="1" y="4" width="8" height="2" fill="#dc2626"/>
+        <rect x="4" y="4" width="2" height="2" fill="#fca5a5"/>
+      </svg>`;
+    case 'challenge':
+      // Crossed Steel Swords inside Challenge Room
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="2" y="2" width="2" height="2" fill="#e2e8f0"/>
+        <rect x="4" y="4" width="2" height="2" fill="#f8fafc"/>
+        <rect x="6" y="6" width="2" height="2" fill="#e2e8f0"/>
+        <rect x="6" y="2" width="2" height="2" fill="#e2e8f0"/>
+        <rect x="2" y="6" width="2" height="2" fill="#e2e8f0"/>
+      </svg>`;
+    case 'boss_challenge':
+      // Blood-Red Crossed Swords inside Boss Challenge Room
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="2" height="2" fill="#ef4444"/>
+        <rect x="6.5" y="1.5" width="2" height="2" fill="#ef4444"/>
+        <rect x="3.5" y="3.5" width="3" height="3" fill="#f8fafc"/>
+        <rect x="1.5" y="6.5" width="2" height="2" fill="#ef4444"/>
+        <rect x="6.5" y="6.5" width="2" height="2" fill="#ef4444"/>
+      </svg>`;
+    case 'arcade':
+      // Slot Machine / Coin icon inside Arcade
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="2" y="1.5" width="6" height="7" fill="#f59e0b"/>
+        <rect x="3" y="3" width="4" height="3" fill="#090a0f"/>
+        <rect x="3.5" y="3.5" width="1" height="2" fill="#f8fafc"/>
+        <rect x="5.5" y="3.5" width="1" height="2" fill="#f8fafc"/>
+        <rect x="8" y="3" width="1" height="3" fill="#ef4444"/>
+      </svg>`;
+    case 'library':
+      // Open Book inside Library
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="1" y="2" width="8" height="6" fill="#92400e"/>
+        <rect x="2" y="3" width="2.5" height="4" fill="#fef3c7"/>
+        <rect x="5.5" y="3" width="2.5" height="4" fill="#fef3c7"/>
+      </svg>`;
+    case 'vault':
+      // Silver Vault Chest inside Vault
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="1.5" y="2.5" width="7" height="5.5" fill="#94a3b8"/>
+        <rect x="1.5" y="4.5" width="7" height="1" fill="#090a0f"/>
+        <rect x="4" y="4" width="2" height="2.5" fill="#facc15"/>
+      </svg>`;
+    case 'bedroom':
+      // Cozy Bed icon inside Bedroom
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="1" y="3" width="8" height="5" fill="#b45309"/>
+        <rect x="2" y="3.5" width="2.5" height="2" fill="#f8fafc"/>
+        <rect x="2" y="5.5" width="6" height="2" fill="#dc2626"/>
+      </svg>`;
+    case 'dice':
+      // Die Face inside Dice Room
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="7" height="7" fill="#f8fafc"/>
+        <rect x="2.5" y="2.5" width="1.5" height="1.5" fill="#0284c7"/>
+        <rect x="6" y="2.5" width="1.5" height="1.5" fill="#0284c7"/>
+        <rect x="4.2" y="4.2" width="1.5" height="1.5" fill="#0284c7"/>
+        <rect x="2.5" y="6" width="1.5" height="1.5" fill="#0284c7"/>
+        <rect x="6" y="6" width="1.5" height="1.5" fill="#0284c7"/>
+      </svg>`;
+    case 'miniboss':
+      // Pale Horned Sin Mini-Boss Skull
+      return `<svg class="mm-badge-svg" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="1" y="1" width="1.5" height="2" fill="#fb923c"/>
+        <rect x="7.5" y="1" width="1.5" height="2" fill="#fb923c"/>
+        <rect x="2" y="2.5" width="6" height="5.5" fill="#cbd5e1"/>
+        <rect x="3" y="4" width="1.5" height="1.5" fill="#090a0f"/>
+        <rect x="5.5" y="4" width="1.5" height="1.5" fill="#090a0f"/>
       </svg>`;
     case 'observatory':
       // Cyan Planetarium star

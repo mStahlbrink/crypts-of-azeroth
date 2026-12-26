@@ -53,6 +53,7 @@ import {
   createEnemyFromTemplate,
   generateProceduralFloor,
   generateTrainingGroundsFloor,
+  getDifficultyMultipliers,
   GRID_SIZE,
   nextGenId,
   rebuildFloorDoorLists,
@@ -850,6 +851,9 @@ export class DungeonEngine {
   private darkmoonDeckForged = false;
   private runElapsedSec = 0;
   private runOldGodDeals = 0;
+  private sacrificeBlessingBonus = 0;
+  private sacrificeStepCd = 0;
+  private doorBumpToastCd = 0;
   private bossRushCompletedThisRun = false;
   private pendingSaygeChoices: SaygeFortuneChoice[] = [];
 
@@ -2026,17 +2030,32 @@ export class DungeonEngine {
   private applyCompassReveal(): void {
     const mode = this.player.compassReveal;
     if (!mode || !this.rooms) return;
+    const specialKinds = new Set<RoomKind>([
+      'boss',
+      'treasure',
+      'shop',
+      'cursed',
+      'sacrifice',
+      'challenge',
+      'boss_challenge',
+      'arcade',
+      'library',
+      'vault',
+      'bedroom',
+      'dice',
+      'miniboss',
+      'event',
+      'observatory',
+    ]);
     for (const r of this.rooms.values()) {
       if (mode === 'all') {
         r.known = true;
       } else if (mode === 'secrets') {
-        if (r.kind === 'secret' || r.kind === 'observatory') r.known = true;
+        if (r.kind === 'secret' || r.kind === 'super_secret' || r.kind === 'observatory') r.known = true;
       } else if (mode === 'icons') {
-        if (r.kind === 'boss' || r.kind === 'treasure' || r.kind === 'shop' || r.kind === 'cursed' || r.kind === 'event') {
-          r.known = true;
-        }
+        if (specialKinds.has(r.kind)) r.known = true;
       } else if (mode === 'layout') {
-        if (r.kind !== 'secret') r.known = true;
+        if (r.kind !== 'secret' && r.kind !== 'super_secret') r.known = true;
       }
     }
   }
@@ -2283,7 +2302,7 @@ export class DungeonEngine {
         [-1, 0],
       ]) {
         const r = this.rooms.get(this.keyOf(c.gx + dx, c.gy + dy));
-        if (r && r.kind !== 'secret') r.known = true;
+        if (r && r.kind !== 'secret' && r.kind !== 'super_secret') r.known = true;
       }
     }
   }
@@ -3081,24 +3100,64 @@ export class DungeonEngine {
   }
 
   private tryRevealSecretWalls(blastX: number, blastY: number, blastRadius: number, room: FloorRoom): void {
-    const secretDoors = room.doorList.filter((d) => d.isSecret);
     let revealedAny = false;
-    for (const sd of secretDoors) {
+    for (const sd of room.doorList) {
       const wx = sd.x + sd.w / 2;
       const wy = sd.y + sd.h / 2;
-      if (Math.hypot(blastX - wx, blastY - wy) <= blastRadius + 56) {
+      if (Math.hypot(blastX - wx, blastY - wy) > blastRadius + 58) continue;
+
+      if (sd.isSecret) {
         room.secretWalls[sd.dir] = false;
         room.doors[sd.dir] = true;
         const secret = this.rooms.get(this.keyOf(sd.targetGx, sd.targetGy));
-        if (secret) secret.known = true;
+        if (secret) {
+          secret.known = true;
+          // Clear matching secretWalls flag on all neighbors of this Secret Room
+          for (const nb of new Set(this.rooms.values())) {
+            for (const dir of ['N', 'S', 'E', 'W'] as const) {
+              const ox = dir === 'E' ? 1 : dir === 'W' ? -1 : 0;
+              const oy = dir === 'S' ? 1 : dir === 'N' ? -1 : 0;
+              if (nb.gx + ox === secret.gx && nb.gy + oy === secret.gy) nb.secretWalls[dir] = false;
+            }
+          }
+          this.relicBanner = secret.kind === 'super_secret' ? 'SUPER SECRET ROOM DISCOVERED!!' : 'SECRET ROOM DISCOVERED!';
+        } else {
+          this.relicBanner = 'SECRET ROOM DISCOVERED!';
+        }
         revealedAny = true;
         sfx.secretReveal();
         saveStore.recordStat('secretsFound', 1);
-        this.relicBanner = 'SECRET ROOM DISCOVERED!';
         this.relicBannerTimer = 3.6;
         this.spawnParticles(wx, wy, '#facc15', 30, 180);
+      } else {
+        const target = this.rooms.get(this.keyOf(sd.targetGx, sd.targetGy));
+        if (target?.kind === 'bedroom' && target.bedroomBoarded) {
+          target.bedroomBoarded = false;
+          sfx.secretReveal();
+          this.spawnParticles(wx, wy, '#b45309', 26, 175);
+          this.spawnParticles(wx, wy, '#f59e0b', 12, 130);
+          this.addText(wx, wy - 16, 'PLANKS SHATTERED!', '#fbbf24');
+          this.emitHud();
+        }
       }
     }
+
+    // Authentic Binding of Isaac Bedroom Secret: Bomb the center rug to uncover a Crawl Space Stash!
+    if (room.kind === 'bedroom' && !room.bedroomRugBombed && Math.hypot(blastX - STAGE_W / 2, blastY - (STAGE_H / 2 + 24)) < blastRadius + 52) {
+      room.bedroomRugBombed = true;
+      sfx.secretReveal();
+      const stashRelic = rollRelic(this.ownedRelicIds, this.heroClass.id, this.player.activeSpec?.id, true, 'secret', this.getPoolOpts('secret'));
+      room.pickups.push(
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 + 24, kind: 'relic', relic: stashRelic, bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 - 58, y: STAGE_H / 2 + 52, kind: 'gold', value: 5, coinKind: 'nickel', bobPhase: 0.6 },
+        { id: nextGenId(), x: STAGE_W / 2 + 58, y: STAGE_H / 2 + 52, kind: 'soul_heart', value: 2, bobPhase: 1.2 }
+      );
+      this.spawnParticles(STAGE_W / 2, STAGE_H / 2 + 24, '#facc15', 32, 190);
+      this.relicBanner = 'CRAWL SPACE STASH UNCOVERED UNDER THE RUG!!';
+      this.relicBannerTimer = 4.0;
+      this.emitHud();
+    }
+
     if (revealedAny) {
       rebuildFloorDoorLists(this.rooms);
       this.emitHud();
@@ -5201,6 +5260,24 @@ export class DungeonEngine {
       }
     }
 
+    this.sacrificeStepCd = Math.max(0, this.sacrificeStepCd - dt);
+    this.doorBumpToastCd = Math.max(0, this.doorBumpToastCd - dt);
+
+    // Authentic Binding of Isaac Sacrifice Room Center Blood-Spikes (1–12+ Escalating Payouts!)
+    if (
+      room.kind === 'sacrifice' &&
+      room.cleared &&
+      !p.flight &&
+      !p.roomFlight &&
+      p.dashTimer <= 0 &&
+      p.invulnTimer <= 0 &&
+      this.sacrificeStepCd <= 0 &&
+      Math.hypot(p.x - STAGE_W / 2, p.y - STAGE_H / 2) < 28
+    ) {
+      this.sacrificeStepCd = 0.85;
+      this.triggerSacrificeAltar(room);
+    }
+
     // Floor pools & temp puddles (Flight, Room Flight, Plague Apothecary, Dwarf Stoneform, Undead WotF & Free Action immunities!)
     const hasFlight = p.flight || p.roomFlight;
     const slowImmune = hasFlight || this.runConfig.raceId === 'undead' || p.freeActionTimer > 0;
@@ -5749,6 +5826,12 @@ export class DungeonEngine {
         sfx.skill();
         this.addText(STAGE_W / 2, STAGE_H / 2 - 40, 'AMBUSH WAVE 2!!', '#f43f5e');
         this.emitHud();
+      } else if (
+        (room.kind === 'challenge' || room.kind === 'boss_challenge') &&
+        room.challengeStarted &&
+        (room.challengeWave ?? 0) < (room.challengeTotalWaves ?? 3)
+      ) {
+        this.spawnNextChallengeWave(room);
       } else {
         this.completeRoom(room);
       }
@@ -6111,8 +6194,9 @@ export class DungeonEngine {
       // Old God Altar OR Cathedral Lightwell on north side of Boss Arena!
       // Goat Head guarantees 100% Altar / Lightwell spawn on every floor!
       const altarChance = p.goatHead ? 1.0 : this.runOldGodDeals > 0 ? 0.72 : 0.44;
-      if (this.floorIndex < 8 && (p.goatHead || this.roomDamageTaken === 0 || gameRng.next() < altarChance)) {
-        const isCathedral = this.runOldGodDeals === 0 && this.roomDamageTaken === 0 && gameRng.next() < 0.55;
+      const angelOdds = Math.min(0.95, 0.55 + this.sacrificeBlessingBonus);
+      if (this.floorIndex < 8 && (p.goatHead || this.roomDamageTaken === 0 || this.sacrificeBlessingBonus > 0 || gameRng.next() < altarChance)) {
+        const isCathedral = (this.runOldGodDeals === 0 && this.roomDamageTaken === 0 && gameRng.next() < angelOdds) || (this.sacrificeBlessingBonus >= 0.25 && gameRng.next() < angelOdds);
         if (isCathedral) {
           const blessing = rollRelic(this.ownedRelicIds, this.heroClass.id, this.player.activeSpec?.id, true, 'cathedral', this.getPoolOpts('cathedral'));
           room.pickups.push({
@@ -6142,6 +6226,14 @@ export class DungeonEngine {
       this.addText(STAGE_W / 2, STAGE_H / 2 - 44, `${this.floorDef.boss.name} SLAIN!`, '#f4d684');
     } else if (room.kind === 'event' && room.eventKind === 'rescue') {
       this.addText(STAGE_W / 2, STAGE_H / 2 - 58, 'GUARDS DEFEATED — FREE THE ALLY [F]!', '#4ade80');
+    } else if (room.kind === 'challenge' || room.kind === 'boss_challenge') {
+      room.pickups.push(
+        { id: nextGenId(), x: STAGE_W / 2 - 42, y: STAGE_H / 2, kind: 'gold_chest', bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 + 42, y: STAGE_H / 2, kind: 'soul_heart', value: 2, bobPhase: 0.7 }
+      );
+      this.addText(STAGE_W / 2, STAGE_H / 2 - 46, 'CHALLENGE CONQUERED!!', '#facc15');
+    } else if (room.kind === 'miniboss') {
+      this.addText(STAGE_W / 2, STAGE_H / 2 - 46, `DEADLY SIN VANQUISHED!!`, '#f43f5e');
     } else if (room.kind === 'cursed') {
       const curseRelic = rollRelic(this.ownedRelicIds, this.heroClass.id, this.player.activeSpec?.id, true, 'curse', this.getPoolOpts('curse'));
       room.pickups.push(
@@ -9018,6 +9110,13 @@ export class DungeonEngine {
       kind === 'sayge_fortune' ||
       kind === 'blood_altar' ||
       kind === 'boss_rush_relic' ||
+      kind === 'slot_machine' ||
+      kind === 'shell_beggar' ||
+      kind === 'bedroom_bed' ||
+      kind === 'dice_floor' ||
+      kind === 'red_chest' ||
+      kind === 'gold_chest' ||
+      kind === 'challenge_reward' ||
       kind.startsWith('shop_')
     );
   }
@@ -9549,6 +9648,120 @@ export class DungeonEngine {
       room.pickups = room.pickups.filter((other) => other.kind !== 'boss_rush_relic');
       this.spawnGurubashiBossWave(room, 1);
       this.emitHud();
+    } else if (pk.kind === 'challenge_reward' && pk.relic) {
+      this.grantRelic(pk.relic);
+      room.pickups.splice(idx, 1);
+      room.challengeStarted = true;
+      room.cleared = false;
+      room.challengeWave = 0;
+      sfx.bossIntro();
+      this.spawnNextChallengeWave(room);
+      this.emitHud();
+    } else if (pk.kind === 'slot_machine') {
+      const cost = pk.cost ?? 1;
+      if (p.gold < cost) {
+        sfx.locked();
+        this.addText(pk.x, pk.y - 26, `NEED ${cost}g!`, '#ef4444');
+        return;
+      }
+      p.gold -= cost;
+      saveStore.recordStat('goldSpent', cost);
+      pk.usesLeft = (pk.usesLeft ?? 10) - 1;
+      sfx.click();
+      const roll = gameRng.next();
+      if (roll < 0.24) {
+        this.addText(pk.x, pk.y - 28, 'NO MATCH...', '#94a3b8');
+      } else if (roll < 0.5) {
+        const payout = roll < 0.36 ? 2 : 4;
+        p.gold += payout;
+        sfx.pickup();
+        this.addText(pk.x, pk.y - 28, `SLOTS WIN: +${payout}g!`, '#facc15');
+      } else if (roll < 0.66) {
+        room.pickups.push({ id: nextGenId(), x: pk.x + (gameRng.next() - 0.5) * 44, y: pk.y + 40, kind: 'heart', value: 2, bobPhase: 0 });
+        sfx.pickup();
+        this.addText(pk.x, pk.y - 28, 'SLOTS: RED HEART!', '#f87171');
+      } else if (roll < 0.8) {
+        room.pickups.push({ id: nextGenId(), x: pk.x + (gameRng.next() - 0.5) * 44, y: pk.y + 40, kind: 'bomb', value: 1, bobPhase: 0 });
+        sfx.pickup();
+        this.addText(pk.x, pk.y - 28, 'SLOTS: +1 BOMB!', '#fb923c');
+      } else if (roll < 0.9) {
+        room.pickups.push({ id: nextGenId(), x: pk.x, y: pk.y + 44, kind: 'consumable', consumable: rollConsumable(p.consumable?.id), bobPhase: 0 });
+        sfx.secretReveal();
+        this.addText(pk.x, pk.y - 28, 'SLOTS: RAID POTION!', '#4ade80');
+      } else if (roll < 0.95) {
+        this.zones.push({ x: pk.x, y: pk.y + 30, radius: 74, timer: 1.0, maxTimer: 1.0, kind: 'bomb', color: '#ef4444' });
+        sfx.bombPlace();
+        this.addText(pk.x, pk.y - 28, 'TROLL BOMB!!', '#ef4444');
+      } else {
+        pk.usesLeft = 0;
+        const jackpot = rollRelic(this.ownedRelicIds, this.heroClass.id, p.activeSpec?.id, true, 'secret', this.getPoolOpts('secret'));
+        room.pickups.push({ id: nextGenId(), x: pk.x, y: pk.y + 24, kind: 'relic', relic: jackpot, bobPhase: 0 });
+        sfx.legendaryBeam();
+        this.addText(pk.x, pk.y - 34, 'SLOTS JACKPOT!!', '#facc15');
+      }
+      if ((pk.usesLeft ?? 0) <= 0) {
+        this.spawnParticles(pk.x, pk.y, '#f59e0b', 22, 160);
+        room.pickups.splice(idx, 1);
+      }
+      this.emitHud();
+    } else if (pk.kind === 'shell_beggar') {
+      const cost = pk.cost ?? 2;
+      if (p.gold < cost) {
+        sfx.locked();
+        this.addText(pk.x, pk.y - 26, `NEED ${cost}g!`, '#ef4444');
+        return;
+      }
+      p.gold -= cost;
+      saveStore.recordStat('goldSpent', cost);
+      pk.usesLeft = (pk.usesLeft ?? 6) - 1;
+      const roll = gameRng.next();
+      if (roll < 0.38) {
+        sfx.secretReveal();
+        if (roll < 0.12) {
+          const prize = rollRelic(this.ownedRelicIds, this.heroClass.id, p.activeSpec?.id, false, 'shop', this.getPoolOpts('shop'));
+          room.pickups.push({ id: nextGenId(), x: pk.x, y: pk.y + 38, kind: 'relic', relic: prize, bobPhase: 0 });
+          this.addText(pk.x, pk.y - 30, 'SHELL GAME GRAND PRIZE!!', '#facc15');
+          pk.usesLeft = 0;
+        } else if (roll < 0.25) {
+          room.pickups.push({ id: nextGenId(), x: pk.x, y: pk.y + 38, kind: 'soul_heart', value: 2, bobPhase: 0 });
+          this.addText(pk.x, pk.y - 28, 'YOU WIN: SOUL HEART!', '#60a5fa');
+        } else {
+          room.pickups.push({ id: nextGenId(), x: pk.x, y: pk.y + 38, kind: 'bomb', value: 2, bobPhase: 0 });
+          this.addText(pk.x, pk.y - 28, 'YOU WIN: 2 BOMBS!', '#fb923c');
+        }
+      } else {
+        sfx.locked();
+        this.addText(pk.x, pk.y - 28, 'WRONG SHELL!', '#94a3b8');
+      }
+      if ((pk.usesLeft ?? 0) <= 0) {
+        this.spawnParticles(pk.x, pk.y, '#c084fc', 18, 130);
+        room.pickups.splice(idx, 1);
+      }
+      this.emitHud();
+    } else if (pk.kind === 'bedroom_bed') {
+      room.pickups.splice(idx, 1);
+      sfx.unlockFanfare();
+      this.spawnParticles(pk.x, pk.y, '#fef08a', 26, 150);
+      if (this.runConfig.challengeId !== 'chal_hardcore' && p.hp < p.maxHp) {
+        p.hp = p.maxHp;
+        this.relicBanner = 'RESTED IN INNKEEPER BED — FULL RED HEARTS RESTORED!';
+      } else {
+        p.soulHp = Math.min(12, p.soulHp + 3);
+        this.relicBanner = 'RESTED IN INNKEEPER BED — +1.5 SOUL SHIELDS!';
+      }
+      this.relicBannerTimer = 3.6;
+      this.addText(pk.x, pk.y - 28, 'SWEET DREAMS! ♥', '#fef08a');
+      this.emitHud();
+    } else if (pk.kind === 'dice_floor') {
+      const pip = (pk.value ?? room.diceNumber ?? 4) as 1 | 2 | 3 | 4 | 5 | 6;
+      room.pickups.splice(idx, 1);
+      room.diceUsed = true;
+      this.triggerDiceRoomEffect(room, pip);
+      this.emitHud();
+    } else if (pk.kind === 'red_chest') {
+      this.openRedChest(pk, idx, room);
+    } else if (pk.kind === 'gold_chest') {
+      this.openGoldChest(pk, idx, room);
     } else if (pk.kind === 'darkmoon_wheel') {
       const cost = pk.cost ?? 9;
       if (p.gold < cost) {
@@ -10106,9 +10319,118 @@ export class DungeonEngine {
       pk.kind === 'locked_chest' ||
       pk.kind === 'arcane_tome' ||
       pk.kind === 'switch_plate' ||
-      pk.kind === 'shop_craft'
+      pk.kind === 'shop_craft' ||
+      pk.kind === 'slot_machine' ||
+      pk.kind === 'shell_beggar' ||
+      pk.kind === 'bedroom_bed' ||
+      pk.kind === 'dice_floor' ||
+      pk.kind === 'red_chest' ||
+      pk.kind === 'gold_chest'
     ) {
       const kInteract = formatKeyCode(saveStore.getData().settings.keybinds.interact);
+      if (pk.kind === 'slot_machine') {
+        const cost = pk.cost ?? 1;
+        return {
+          id: pk.id,
+          name: 'Goblin Slot Machine',
+          rarity: 'Isaac Arcade',
+          color: '#facc15',
+          affinityLabel: `Spins Left: ${pk.usesLeft ?? 1}`,
+          description: 'Insert 1g to spin for Coins, Hearts, Bombs, Potions, or a Jackpot Relic!',
+          costLabel: `Cost: ${cost}g`,
+          canAfford: p.gold >= cost,
+          inRange,
+          actionHint: p.gold >= cost ? `Press [${kInteract}] to Spin (${cost}g)` : `Need ${cost}g`,
+          stageXPct,
+          stageYPct,
+        };
+      }
+      if (pk.kind === 'shell_beggar') {
+        const cost = pk.cost ?? 2;
+        return {
+          id: pk.id,
+          name: 'Shell Game Beggar',
+          rarity: 'Isaac Arcade',
+          color: '#c084fc',
+          affinityLabel: `Rounds Left: ${pk.usesLeft ?? 1}`,
+          description: 'Gamble 2g under the three shells for Bombs, Soul Hearts, or a Shop Relic!',
+          costLabel: `Cost: ${cost}g`,
+          canAfford: p.gold >= cost,
+          inRange,
+          actionHint: p.gold >= cost ? `Press [${kInteract}] to Play (${cost}g)` : `Need ${cost}g`,
+          stageXPct,
+          stageYPct,
+        };
+      }
+      if (pk.kind === 'bedroom_bed') {
+        return {
+          id: pk.id,
+          name: 'Cozy Innkeeper Bed',
+          rarity: 'Clean Bedroom',
+          color: '#fef08a',
+          affinityLabel: 'One-Time Rest',
+          description: 'Sleep to restore ALL Red Hearts (or gain +1.5 Soul Shields if already full)! Tip: Bomb the rug!',
+          canAfford: true,
+          inRange,
+          actionHint: inRange ? `Press [${kInteract}] to Sleep & Heal` : `Walk closer & press [${kInteract}]`,
+          stageXPct,
+          stageYPct,
+        };
+      }
+      if (pk.kind === 'dice_floor') {
+        const pip = pk.value ?? room.diceNumber ?? 4;
+        const descMap: Record<number, string> = {
+          1: '1-Pip (D4): Rerolls ALL of your held Passive Relics into fresh random Relics!',
+          2: '2-Pip (D20): Rerolls all pickups in this room into random coins, chests, hearts & bombs!',
+          3: '3-Pip: Rerolls all uncollected pickups across the ENTIRE floor!',
+          4: '4-Pip (D6): Rerolls ALL uncollected Relic pedestals across the ENTIRE floor!',
+          5: '5-Pip (Forget Me Now): Regenerates & restarts the current floor fresh (keep your build)!',
+          6: '6-Pip (D100): Rerolls your entire build AND every pedestal & pickup on the floor!',
+        };
+        return {
+          id: pk.id,
+          name: `Giant Fate Die (${pip}-Pip)`,
+          rarity: 'Dice Room',
+          color: '#38bdf8',
+          affinityLabel: 'One-Time Floor Ritual',
+          description: descMap[pip] ?? 'Triggers a powerful floor-wide reroll!',
+          canAfford: true,
+          inRange,
+          actionHint: inRange ? `Press [${kInteract}] to Roll ${pip}-Pip Die!` : `Step onto Die & press [${kInteract}]`,
+          stageXPct,
+          stageYPct,
+        };
+      }
+      if (pk.kind === 'red_chest') {
+        return {
+          id: pk.id,
+          name: 'Cursed Red Chest',
+          rarity: 'Curse Room',
+          color: '#f43f5e',
+          affinityLabel: 'Free to Open',
+          description: 'May contain Curse Relics, Dark Hearts, Soul Shields, Bombs — or a Spider ambush!',
+          canAfford: true,
+          inRange,
+          actionHint: inRange ? `Press [${kInteract}] to Open` : `Walk closer & press [${kInteract}]`,
+          stageXPct,
+          stageYPct,
+        };
+      }
+      if (pk.kind === 'gold_chest') {
+        return {
+          id: pk.id,
+          name: 'Gilded Treasure Chest',
+          rarity: 'Treasure Chest',
+          color: '#facc15',
+          affinityLabel: 'Free to Open',
+          description: 'Contains a Relic, Raid Potion, Soul Shield, Gold Coins, or Bombs!',
+          canAfford: true,
+          inRange,
+          actionHint: inRange ? `Press [${kInteract}] to Open` : `Walk closer & press [${kInteract}]`,
+          stageXPct,
+          stageYPct,
+        };
+      }
       if (pk.kind === 'sayge_fortune') {
         return {
           id: pk.id,
@@ -10542,9 +10864,40 @@ export class DungeonEngine {
     if (this.heroClass.id === 'mage' || this.heroClass.id === 'hunter') saveStore.recordStat('casterKills', 1);
     if (this.heroClass.id === 'warlock') this.player.classMeter = Math.min(3, this.player.classMeter + 1);
 
-    // Authentic Isaac Grab Bag / Sack opening!
-    // Silver-Dragon Classic Rare Spawn Jackpot!
-    if (e.isRare) {
+    // Sacrifice Room Angel Mini-Boss Drops (Uriel & Gabriel)!
+    if (e.isSacrificeAngel) {
+      const angelRelic = rollRelic(this.ownedRelicIds, this.heroClass.id, this.player.activeSpec?.id, true, 'cathedral', this.getPoolOpts('cathedral'));
+      room.pickups.push(
+        { id: nextGenId(), x: e.x, y: e.y, kind: 'relic', relic: angelRelic, bobPhase: 0 },
+        { id: nextGenId(), x: e.x - 36, y: e.y + 18, kind: 'soul_heart', value: 2, bobPhase: 0.7 },
+        { id: nextGenId(), x: e.x + 36, y: e.y + 18, kind: 'reroll', value: 1, bobPhase: 1.4 }
+      );
+      sfx.legendaryBeam();
+      this.relicBanner = `${e.isSacrificeAngel.toUpperCase()} VANQUISHED!! CATHEDRAL RELIC CLAIMED!`;
+      this.relicBannerTimer = 4.4;
+    } else if (e.sinKind) {
+      // Seven Deadly Sins Mini-Boss Themed Isaac Loot!
+      const sinPool = e.sinKind === 'greed' ? 'shop' : e.sinKind === 'sloth' ? 'curse' : 'boss';
+      const sinRelic = rollRelic(this.ownedRelicIds, this.heroClass.id, this.player.activeSpec?.id, true, sinPool, this.getPoolOpts(sinPool));
+      room.pickups.push({ id: nextGenId(), x: e.x, y: e.y, kind: 'relic', relic: sinRelic, bobPhase: 0 });
+      if (e.sinKind === 'wrath') {
+        room.pickups.push({ id: nextGenId(), x: e.x + 34, y: e.y + 12, kind: 'bomb', value: 3, bobPhase: 0.5 });
+      } else if (e.sinKind === 'greed') {
+        room.pickups.push(
+          { id: nextGenId(), x: e.x - 32, y: e.y + 16, kind: 'gold', value: 5, coinKind: 'nickel', bobPhase: 0.5 },
+          { id: nextGenId(), x: e.x + 32, y: e.y + 16, kind: 'gold', value: 5, coinKind: 'nickel', bobPhase: 1.0 }
+        );
+      } else if (e.sinKind === 'pride') {
+        room.pickups.push({ id: nextGenId(), x: e.x + 34, y: e.y + 12, kind: 'reroll', value: 2, bobPhase: 0.5 });
+      } else if (e.sinKind === 'gluttony') {
+        room.pickups.push({ id: nextGenId(), x: e.x + 34, y: e.y + 12, kind: 'heart', value: 4, bobPhase: 0.5 });
+      } else {
+        room.pickups.push({ id: nextGenId(), x: e.x + 34, y: e.y + 12, kind: 'soul_heart', value: 2, bobPhase: 0.5 });
+      }
+      sfx.secretReveal();
+      this.relicBanner = `DEADLY SIN ${e.sinKind.toUpperCase()} SLAIN!!`;
+      this.relicBannerTimer = 4.0;
+    } else if (e.isRare) {
       const rareRelic = rollRelic(this.ownedRelicIds, this.heroClass.id, this.player.activeSpec?.id, true);
       const rc1 = rollIsaacCoin(this.player.luck, this.player.humbleBundle);
       const rc2 = rollIsaacCoin(this.player.luck, this.player.humbleBundle);
@@ -10920,6 +11273,80 @@ export class DungeonEngine {
 
       const nextRoom = this.rooms.get(this.keyOf(d.targetGx, d.targetGy));
       if (!nextRoom) continue;
+
+      // ==================== AUTHENTIC ISAAC SPECIAL DOOR GATING ====================
+      // 1. Arcade Coin-Slot Door: costs 1 Gold Coin to unlock!
+      if (nextRoom.kind === 'arcade' && nextRoom.arcadeLocked) {
+        if (p.gold >= 1) {
+          p.gold -= 1;
+          nextRoom.arcadeLocked = false;
+          sfx.pickup();
+          this.spawnParticles(cx, cy, '#facc15', 16, 130);
+          this.addText(p.x, p.y - 26, 'ARCADE UNLOCKED (-1g)!', '#facc15');
+          this.emitHud();
+        } else {
+          if (this.doorBumpToastCd <= 0) {
+            this.doorBumpToastCd = 1.0;
+            sfx.locked();
+            this.addText(p.x, p.y - 28, 'ARCADE LOCKED — NEED 1g!', '#facc15');
+          }
+          continue;
+        }
+      }
+
+      // 2. Bedroom Boarded Wooden Plank Door: blast with a Bomb [Q] (or smash with Stompy!)
+      if (nextRoom.kind === 'bedroom' && nextRoom.bedroomBoarded) {
+        if (p.stompCrush || p.roomStomp) {
+          nextRoom.bedroomBoarded = false;
+          sfx.secretReveal();
+          this.spawnParticles(cx, cy, '#b45309', 22, 160);
+          this.addText(p.x, p.y - 28, 'STOMPED PLANKS OPEN!', '#f59e0b');
+        } else {
+          if (this.doorBumpToastCd <= 0) {
+            this.doorBumpToastCd = 1.0;
+            sfx.locked();
+            const kBomb = formatKeyCode(saveStore.getData().settings.keybinds.bomb);
+            this.addText(p.x, p.y - 28, `BOARDED UP — BOMB [${kBomb}] TO OPEN!`, '#fbbf24');
+          }
+          continue;
+        }
+      }
+
+      // 3. Challenge Room Health Gate (Full Health required!) & Boss Challenge Gate (<= 1 Red Heart!)
+      if (nextRoom.kind === 'challenge' && !nextRoom.visited) {
+        const meetsFullHp = p.hp >= p.maxHp || p.hp + p.soulHp >= p.maxHp;
+        if (!meetsFullHp) {
+          if (this.doorBumpToastCd <= 0) {
+            this.doorBumpToastCd = 1.0;
+            sfx.locked();
+            this.addText(p.x, p.y - 28, 'CHALLENGE LOCKED — NEED FULL HP!', '#ef4444');
+          }
+          continue;
+        }
+      }
+      if (nextRoom.kind === 'boss_challenge' && !nextRoom.visited) {
+        if (p.hp > 2) {
+          if (this.doorBumpToastCd <= 0) {
+            this.doorBumpToastCd = 1.0;
+            sfx.locked();
+            this.addText(p.x, p.y - 28, 'BOSS CHALLENGE — NEED ≤1 RED HEART!', '#ef4444');
+          }
+          continue;
+        }
+      }
+
+      // 4. Curse Room Spiked Teeth Doorway: deals ½ Heart on entry (free if Flying) & ½ Heart on exit!
+      const isEnteringCurse = nextRoom.kind === 'cursed' && room.kind !== 'cursed';
+      const isLeavingCurse = room.kind === 'cursed' && nextRoom.kind !== 'cursed';
+      const hasFlight = p.flight || p.roomFlight;
+      if (isEnteringCurse && !hasFlight && p.invulnTimer <= 0 && p.divineShieldTimer <= 0) {
+        this.hurtPlayer(1);
+        this.addText(p.x, p.y - 26, 'CURSE DOOR SPIKES! -½♥', '#f43f5e');
+      } else if (isLeavingCurse && !hasFlight && p.invulnTimer <= 0 && p.divineShieldTimer <= 0) {
+        this.hurtPlayer(1);
+        this.addText(p.x, p.y - 26, 'CURSE EXIT SPIKES! -½♥', '#f43f5e');
+      }
+
       const fromCellGx = room.gx + d.subCol;
       const fromCellGy = room.gy + d.subRow;
       const returnDoor = nextRoom.doorList.find(
@@ -10932,6 +11359,321 @@ export class DungeonEngine {
       return true;
     }
     return false;
+  }
+
+  private triggerSacrificeAltar(room: FloorRoom): void {
+    const p = this.player;
+    this.hurtPlayer(1);
+    room.sacrificeCount = (room.sacrificeCount ?? 0) + 1;
+    const n = room.sacrificeCount;
+    const cx = STAGE_W / 2;
+    const cy = STAGE_H / 2;
+    this.spawnParticles(cx, cy, '#dc2626', 20, 155);
+
+    if (n === 1 || n === 2) {
+      if (gameRng.next() < 0.5) {
+        room.pickups.push({ id: nextGenId(), x: cx + (n === 1 ? -48 : 48), y: cy + 28, kind: 'gold', value: 1, coinKind: 'penny', bobPhase: 0 });
+        this.addText(cx, cy - 32, `SACRIFICE #${n}: +1g`, '#facc15');
+      } else {
+        this.addText(cx, cy - 32, `SACRIFICE #${n}...`, '#94a3b8');
+      }
+    } else if (n === 3) {
+      if (gameRng.next() < 0.67) {
+        this.sacrificeBlessingBonus = Math.min(0.45, this.sacrificeBlessingBonus + 0.2);
+        sfx.secretReveal();
+        this.relicBanner = 'YOU FEEL BLESSED!! (+CATHEDRAL ANGEL CHANCE)';
+        this.relicBannerTimer = 3.4;
+      } else {
+        this.addText(cx, cy - 32, 'SACRIFICE #3...', '#94a3b8');
+      }
+    } else if (n === 4) {
+      if (gameRng.next() < 0.5) {
+        room.pickups.push({ id: nextGenId(), x: cx - 64, y: cy + 16, kind: 'gold_chest', bobPhase: 0 });
+        sfx.secretReveal();
+        this.addText(cx, cy - 32, 'SACRIFICE #4: TREASURE CHEST!', '#facc15');
+      } else {
+        this.addText(cx, cy - 32, 'SACRIFICE #4...', '#94a3b8');
+      }
+    } else if (n === 5) {
+      if (gameRng.next() < 0.67) {
+        this.sacrificeBlessingBonus = Math.min(0.45, this.sacrificeBlessingBonus + 0.25);
+        sfx.secretReveal();
+        this.relicBanner = 'YOU FEEL BLESSED!! (+CATHEDRAL ANGEL CHANCE)';
+        this.relicBannerTimer = 3.4;
+      } else {
+        for (let k = -1; k <= 1; k++) {
+          room.pickups.push({ id: nextGenId(), x: cx + k * 28, y: cy + 44, kind: 'gold', value: 1, coinKind: 'penny', bobPhase: k });
+        }
+        this.addText(cx, cy - 32, 'SACRIFICE #5: +3g!', '#facc15');
+      }
+    } else if (n === 6) {
+      if (gameRng.next() < 0.33) {
+        const angelRelic = rollRelic(this.ownedRelicIds, this.heroClass.id, p.activeSpec?.id, true, 'cathedral', this.getPoolOpts('cathedral'));
+        room.pickups.push({ id: nextGenId(), x: cx, y: cy - 68, kind: 'relic', relic: angelRelic, bobPhase: 0 });
+        sfx.legendaryBeam();
+        this.relicBanner = 'SACRIFICE #6: CATHEDRAL BLESSING BESTOWED!!';
+        this.relicBannerTimer = 3.8;
+      } else {
+        room.pickups.push({ id: nextGenId(), x: cx + 64, y: cy + 16, kind: 'gold_chest', bobPhase: 0 });
+        sfx.secretReveal();
+        this.addText(cx, cy - 32, 'SACRIFICE #6: TREASURE CHEST!', '#facc15');
+      }
+    } else if (n === 7) {
+      if (gameRng.next() < 0.33) {
+        const angelRelic = rollRelic(this.ownedRelicIds, this.heroClass.id, p.activeSpec?.id, true, 'cathedral', this.getPoolOpts('cathedral'));
+        room.pickups.push({ id: nextGenId(), x: cx, y: cy - 68, kind: 'relic', relic: angelRelic, bobPhase: 0 });
+        sfx.legendaryBeam();
+        this.relicBanner = 'SACRIFICE #7: ANGEL RELIC MANIFESTED!!';
+        this.relicBannerTimer = 3.8;
+      } else {
+        room.pickups.push({ id: nextGenId(), x: cx, y: cy + 56, kind: 'soul_heart', value: 2, bobPhase: 0 });
+        sfx.pickup();
+        this.addText(cx, cy - 32, 'SACRIFICE #7: SOUL SHIELD!', '#60a5fa');
+      }
+    } else if (n === 8) {
+      for (let k = 0; k < 4; k++) {
+        const ang = (Math.PI * 2 * k) / 4 + Math.PI / 4;
+        this.zones.push({ x: cx + Math.cos(ang) * 90, y: cy + Math.sin(ang) * 75, radius: 74, timer: 1.05 + k * 0.1, maxTimer: 1.15, kind: 'bomb', color: '#ef4444' });
+      }
+      sfx.bombPlace();
+      this.addText(cx, cy - 32, 'SACRIFICE #8: TROLL BOMBS!!', '#ef4444');
+    } else if (n === 9 || n === 11) {
+      const who: 'uriel' | 'gabriel' = n === 9 ? 'uriel' : 'gabriel';
+      room.cleared = false;
+      const mult = getDifficultyMultipliers(this.runConfig, this.loopCount);
+      const angelHp = Math.round((170 + Math.pow(this.floorIndex + 1, 1.65) * 95) * (who === 'gabriel' ? 1.25 : 1) * mult.enemyHp);
+      const angel = createEnemyFromTemplate(
+        {
+          name: who === 'uriel' ? 'URIEL, RADIANT ARCHANGEL' : 'GABRIEL, SERAPHIM LORD',
+          sprite: 'boss_whitemane',
+          behavior: who === 'uriel' ? 'orbital_laser' : 'meteor_caster',
+          hp: angelHp,
+          speed: 98,
+          boltColor: '#fef08a',
+          flying: true,
+        },
+        cx,
+        cy - 92,
+        false,
+        1,
+        mult.enemySpeed
+      );
+      angel.isRare = true;
+      angel.rareSubtitle = 'Sacrifice Room Guardian Angel';
+      angel.isSacrificeAngel = who;
+      angel.radius = 25;
+      room.enemies.push(angel);
+      sfx.bossIntro();
+      this.relicBanner = `SACRIFICE #${n}: ${angel.name} DESCENDS!!`;
+      this.relicBannerTimer = 4.2;
+    } else if (n === 10) {
+      sfx.legendaryBeam();
+      if (gameRng.next() < 0.5) {
+        for (let k = -2; k <= 2; k++) {
+          room.pickups.push({ id: nextGenId(), x: cx + k * 34, y: cy + 58, kind: 'soul_heart', value: 2, bobPhase: k * 0.4 });
+        }
+        this.relicBanner = 'SACRIFICE #10: BLESSED WITH 5 SOUL SHIELDS!!';
+      } else {
+        room.pickups.push(
+          { id: nextGenId(), x: cx - 50, y: cy + 56, kind: 'gold', value: 10, coinKind: 'dime', bobPhase: 0 },
+          { id: nextGenId(), x: cx, y: cy + 62, kind: 'gold', value: 10, coinKind: 'dime', bobPhase: 0.6 },
+          { id: nextGenId(), x: cx + 50, y: cy + 56, kind: 'gold', value: 10, coinKind: 'dime', bobPhase: 1.2 }
+        );
+        this.relicBanner = 'SACRIFICE #10: 30 GOLD JACKPOT!!';
+      }
+      this.relicBannerTimer = 4.0;
+    } else if (n >= 12) {
+      if (gameRng.next() < 0.5) {
+        const darkRelic = rollRelic(this.ownedRelicIds, this.heroClass.id, p.activeSpec?.id, true, 'old_god', this.getPoolOpts('old_god'));
+        room.pickups.push(
+          { id: nextGenId(), x: cx, y: cy - 68, kind: 'relic', relic: darkRelic, bobPhase: 0 },
+          { id: nextGenId(), x: cx - 48, y: cy + 54, kind: 'soul_heart', value: 2, isDarkHeart: true, bobPhase: 0.5 },
+          { id: nextGenId(), x: cx + 48, y: cy + 54, kind: 'soul_heart', value: 2, isDarkHeart: true, bobPhase: 1.0 }
+        );
+        sfx.legendaryBeam();
+        this.relicBanner = 'SACRIFICE #12: DARK SANCTUM TREASURE UNLEASHED!!';
+        this.relicBannerTimer = 4.2;
+      } else {
+        this.addText(cx, cy - 32, `SACRIFICE #${n}...`, '#94a3b8');
+      }
+    }
+    this.emitHud();
+  }
+
+  private spawnNextChallengeWave(room: FloorRoom): void {
+    const isBossChal = room.kind === 'boss_challenge';
+    room.challengeWave = (room.challengeWave ?? 0) + 1;
+    const wave = room.challengeWave;
+    const total = room.challengeTotalWaves ?? (isBossChal ? 2 : 3);
+    const mult = getDifficultyMultipliers(this.runConfig, this.loopCount);
+    const count = isBossChal ? 2 : 3 + wave;
+    const spawned: RoomEnemy[] = [];
+    for (let i = 0; i < count; i++) {
+      const tpl = gameRng.pick(this.floorDef.enemyPool);
+      const isElite = isBossChal || (wave >= 2 && i === 0);
+      const e = createEnemyFromTemplate(
+        tpl,
+        STAGE_W / 2,
+        STAGE_H / 2,
+        isElite,
+        mult.enemyHp * (isBossChal ? 1.45 : 1.05),
+        mult.enemySpeed
+      );
+      if (isBossChal) e.radius += 3;
+      spawned.push(e);
+    }
+    this.relocateEnemiesAwayFrom(room, spawned, this.player.x, this.player.y, 210);
+    for (const e of spawned) {
+      e.abilityTimer = Math.max(e.abilityTimer, 0.85);
+      room.enemies.push(e);
+      this.spawnParticles(e.x, e.y, isBossChal ? '#ef4444' : '#facc15', 16, 140);
+    }
+    sfx.skill();
+    this.addText(STAGE_W / 2, STAGE_H / 2 - 42, `${isBossChal ? 'BOSS CHALLENGE' : 'CHALLENGE'} WAVE ${wave}/${total}!!`, isBossChal ? '#ef4444' : '#facc15');
+    this.emitHud();
+  }
+
+  private triggerDiceRoomEffect(room: FloorRoom, pip: 1 | 2 | 3 | 4 | 5 | 6): void {
+    const p = this.player;
+    sfx.legendaryBeam();
+    this.spawnParticles(STAGE_W / 2, STAGE_H / 2, '#38bdf8', 36, 220);
+
+    const rerollPickupsInRoom = (targetRoom: FloorRoom) => {
+      for (const pk of targetRoom.pickups) {
+        if (pk.kind === 'gold' || pk.kind === 'heart' || pk.kind === 'soul_heart' || pk.kind === 'bomb' || pk.kind === 'battery' || pk.kind === 'reroll' || pk.kind === 'sack') {
+          const r = gameRng.next();
+          if (r < 0.24) {
+            const c = rollIsaacCoin(p.luck, p.humbleBundle);
+            pk.kind = 'gold';
+            pk.value = c.value;
+            pk.coinKind = c.coinKind;
+          } else if (r < 0.44) {
+            const h = rollIsaacHeart(this.ownedRelicIds.has('rb_173_mitre'), this.runConfig.challengeId === 'chal_hardcore');
+            pk.kind = h.kind;
+            pk.value = h.value;
+            pk.isDarkHeart = h.isDark;
+          } else if (r < 0.62) {
+            pk.kind = 'bomb';
+            pk.value = gameRng.next() < 0.25 ? 2 : 1;
+          } else if (r < 0.74) {
+            pk.kind = 'battery';
+            pk.value = 1;
+          } else if (r < 0.86) {
+            pk.kind = 'reroll';
+            pk.value = 1;
+          } else {
+            pk.kind = 'gold_chest';
+          }
+        }
+      }
+    };
+
+    const rerollFloorPedestals = () => {
+      for (const r of new Set(this.rooms.values())) {
+        for (const pk of r.pickups) {
+          if ((pk.kind === 'relic' || pk.kind === 'shop_relic' || pk.kind === 'challenge_reward') && pk.relic) {
+            const rPool =
+              r.kind === 'secret' ? 'secret' : r.kind === 'observatory' ? 'observatory' : r.kind === 'shop' ? 'shop' : r.kind === 'library' ? 'library' : r.kind === 'cursed' ? 'curse' : 'treasure';
+            pk.relic = rollRelic(this.ownedRelicIds, this.heroClass.id, p.activeSpec?.id, false, rPool === 'treasure' ? undefined : rPool, this.getPoolOpts(rPool));
+          }
+        }
+      }
+    };
+
+    if (pip === 1) {
+      this.rerollEntireBuild();
+      this.relicBanner = 'DICE ROOM (1-PIP · D4): YOUR BUILD HAS BEEN REROLLED!!';
+    } else if (pip === 2) {
+      rerollPickupsInRoom(room);
+      this.relicBanner = 'DICE ROOM (2-PIP · D20): ROOM PICKUPS REROLLED!!';
+    } else if (pip === 3) {
+      for (const r of new Set(this.rooms.values())) rerollPickupsInRoom(r);
+      this.relicBanner = 'DICE ROOM (3-PIP): ALL FLOOR PICKUPS REROLLED!!';
+    } else if (pip === 4) {
+      rerollFloorPedestals();
+      this.relicBanner = 'DICE ROOM (4-PIP · D6): ALL FLOOR ITEMS REROLLED!!';
+    } else if (pip === 5) {
+      this.relicBanner = 'DICE ROOM (5-PIP · FORGET ME NOW): FLOOR REGENERATED!!';
+      this.relicBannerTimer = 4.2;
+      this.loadFloor(this.floorIndex, this.currentUseAlt, this.activeRaidLair);
+      return;
+    } else {
+      this.rerollEntireBuild();
+      for (const r of new Set(this.rooms.values())) rerollPickupsInRoom(r);
+      rerollFloorPedestals();
+      this.relicBanner = 'DICE ROOM (6-PIP · D100): EVERYTHING REROLLED!!';
+    }
+    this.relicBannerTimer = 4.2;
+  }
+
+  private openRedChest(pk: RoomPickup, idx: number, room: FloorRoom): void {
+    room.pickups.splice(idx, 1);
+    sfx.secretReveal();
+    this.spawnParticles(pk.x, pk.y, '#f43f5e', 24, 160);
+    const roll = gameRng.next();
+    if (roll < 0.3) {
+      const rel = rollRelic(this.ownedRelicIds, this.heroClass.id, this.player.activeSpec?.id, true, 'curse', this.getPoolOpts('curse'));
+      room.pickups.push({ id: nextGenId(), x: pk.x, y: pk.y, kind: 'relic', relic: rel, bobPhase: 0 });
+      this.addText(pk.x, pk.y - 26, 'CURSE RELIC!!', '#c084fc');
+    } else if (roll < 0.58) {
+      room.pickups.push(
+        { id: nextGenId(), x: pk.x - 16, y: pk.y, kind: 'soul_heart', value: 2, isDarkHeart: true, bobPhase: 0 },
+        { id: nextGenId(), x: pk.x + 16, y: pk.y, kind: 'soul_heart', value: 2, bobPhase: 0.6 }
+      );
+      this.addText(pk.x, pk.y - 26, 'DARK & SOUL SHIELDS!', '#f43f5e');
+    } else if (roll < 0.8) {
+      room.pickups.push(
+        { id: nextGenId(), x: pk.x - 16, y: pk.y, kind: 'bomb', value: 2, bobPhase: 0 },
+        { id: nextGenId(), x: pk.x + 16, y: pk.y, kind: 'gold', value: 5, coinKind: 'nickel', bobPhase: 0.7 }
+      );
+      this.addText(pk.x, pk.y - 26, 'CURSED STASH!', '#fb923c');
+    } else {
+      // Iconic Isaac Red Chest Spider/Imp Ambush!
+      const mult = getDifficultyMultipliers(this.runConfig, this.loopCount);
+      for (const ox of [-26, 26]) {
+        const sp = createEnemyFromTemplate(
+          { name: 'Crypt Spider', sprite: 'sfk_bat', behavior: 'leaper', hp: Math.round(24 + this.floorIndex * 18), speed: 110, boltColor: '#f43f5e' },
+          pk.x + ox,
+          pk.y,
+          false,
+          mult.enemyHp,
+          mult.enemySpeed
+        );
+        sp.radius = 13;
+        room.enemies.push(sp);
+      }
+      room.cleared = false;
+      this.addText(pk.x, pk.y - 26, 'AMBUSH SPIDERS!!', '#ef4444');
+    }
+    this.emitHud();
+  }
+
+  private openGoldChest(pk: RoomPickup, idx: number, room: FloorRoom): void {
+    room.pickups.splice(idx, 1);
+    sfx.secretReveal();
+    this.spawnParticles(pk.x, pk.y, '#facc15', 24, 155);
+    const roll = gameRng.next();
+    if (roll < 0.36) {
+      const rel = rollRelic(this.ownedRelicIds, this.heroClass.id, this.player.activeSpec?.id, false, undefined, this.getPoolOpts('treasure'));
+      room.pickups.push({ id: nextGenId(), x: pk.x, y: pk.y, kind: 'relic', relic: rel, bobPhase: 0 });
+      this.addText(pk.x, pk.y - 26, 'CHEST RELIC!!', '#facc15');
+    } else if (roll < 0.7) {
+      const c1 = rollIsaacCoin(this.player.luck, this.player.humbleBundle);
+      const c2 = rollIsaacCoin(this.player.luck, this.player.humbleBundle);
+      room.pickups.push(
+        { id: nextGenId(), x: pk.x - 18, y: pk.y, kind: 'gold', value: c1.value, coinKind: c1.coinKind, bobPhase: 0 },
+        { id: nextGenId(), x: pk.x + 18, y: pk.y, kind: 'gold', value: c2.value, coinKind: c2.coinKind, bobPhase: 0.7 },
+        { id: nextGenId(), x: pk.x, y: pk.y + 18, kind: 'bomb', value: 1, bobPhase: 1.3 }
+      );
+      this.addText(pk.x, pk.y - 26, 'GOLDEN LOOT!', '#facc15');
+    } else {
+      room.pickups.push(
+        { id: nextGenId(), x: pk.x - 18, y: pk.y, kind: 'consumable', consumable: rollConsumable(this.player.consumable?.id), bobPhase: 0 },
+        { id: nextGenId(), x: pk.x + 18, y: pk.y, kind: 'soul_heart', value: 2, bobPhase: 0.8 }
+      );
+      this.addText(pk.x, pk.y - 26, 'POTION & SHIELD!', '#60a5fa');
+    }
+    this.emitHud();
   }
 
   private pickFarSafeSpot(
@@ -11364,8 +12106,13 @@ export class DungeonEngine {
         const effRate = 1 / this.effectiveFireDelay();
         const effSpd = this.effectiveMoveSpeed();
         const baseAltarChance = p.goatHead ? 1.0 : this.runOldGodDeals > 0 ? 0.72 : 0.44;
-        const totalDealChance = this.floorIndex >= 8 ? 0 : p.goatHead || this.roomDamageTaken === 0 ? 1.0 : baseAltarChance;
-        const cathedralShare = this.runOldGodDeals === 0 && this.roomDamageTaken === 0 ? 0.55 : 0;
+        const totalDealChance = this.floorIndex >= 8 ? 0 : p.goatHead || this.roomDamageTaken === 0 || this.sacrificeBlessingBonus > 0 ? 1.0 : baseAltarChance;
+        const cathedralShare =
+          this.runOldGodDeals === 0 && (this.roomDamageTaken === 0 || this.sacrificeBlessingBonus > 0)
+            ? Math.min(0.95, 0.55 + this.sacrificeBlessingBonus)
+            : this.sacrificeBlessingBonus >= 0.25
+            ? Math.min(0.75, this.sacrificeBlessingBonus)
+            : 0;
         return {
           damage: Number(effDmg.toFixed(1)),
           fireRate: Number(effRate.toFixed(1)),
@@ -11581,6 +12328,202 @@ export class DungeonEngine {
         ctx.fillStyle = '#c084fc';
         ctx.fillText(`[ PRESS R TO REROLL STOCK (${p.rerolls} LEFT) ]`, STAGE_W / 2, STAGE_H / 2 - 118);
       }
+    } else if (room.kind === 'sacrifice') {
+      // Authentic Binding of Isaac Sacrifice Room Center Blood-Spike Cross Altar!
+      const cx = STAGE_W / 2;
+      const cy = STAGE_H / 2;
+      ctx.save();
+      ctx.fillStyle = 'rgba(127, 29, 29, 0.24)';
+      ctx.fillRect(cx - 54, cy - 18, 108, 36);
+      ctx.fillRect(cx - 18, cy - 54, 36, 108);
+      ctx.fillStyle = '#18141c';
+      ctx.fillRect(cx - 26, cy - 26, 52, 52);
+      ctx.strokeStyle = '#991b1b';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(cx - 26, cy - 26, 52, 52);
+      for (const ox of [-12, 12]) {
+        for (const oy of [-12, 12]) {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath();
+          ctx.moveTo(cx + ox, cy + oy - 10);
+          ctx.lineTo(cx + ox - 7, cy + oy + 7);
+          ctx.lineTo(cx + ox + 7, cy + oy + 7);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.moveTo(cx + ox, cy + oy - 10);
+          ctx.lineTo(cx + ox - 3.5, cy + oy - 1);
+          ctx.lineTo(cx + ox + 3.5, cy + oy - 1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#090a0f';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = 'bold 9px Silkscreen, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`BLOOD SACRIFICE ALTAR (${room.sacrificeCount ?? 0}/12)`, cx, cy - 38);
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.65)';
+      ctx.fillText('STEP ON SPIKES TO OFFER ½♥', cx, cy + 44);
+      ctx.restore();
+    } else if (room.kind === 'dice') {
+      // Authentic Binding of Isaac Giant 1-6 Pip Carved Floor Die!
+      const cx = STAGE_W / 2;
+      const cy = STAGE_H / 2;
+      const pip = room.diceNumber ?? 4;
+      const used = Boolean(room.diceUsed);
+      ctx.save();
+      ctx.fillStyle = used ? 'rgba(30, 41, 59, 0.45)' : 'rgba(226, 232, 240, 0.16)';
+      ctx.fillRect(cx - 64, cy - 64, 128, 128);
+      ctx.strokeStyle = used ? '#475569' : '#e2e8f0';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(cx - 62, cy - 62, 124, 124);
+      ctx.strokeStyle = used ? '#334155' : '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - 54, cy - 54, 108, 108);
+      const pipCoords: Record<number, [number, number][]> = {
+        1: [[0, 0]],
+        2: [[-30, -30], [30, 30]],
+        3: [[-30, -30], [0, 0], [30, 30]],
+        4: [[-30, -30], [30, -30], [-30, 30], [30, 30]],
+        5: [[-30, -30], [30, -30], [0, 0], [-30, 30], [30, 30]],
+        6: [[-30, -32], [30, -32], [-30, 0], [30, 0], [-30, 32], [30, 32]],
+      };
+      for (const [px, py] of pipCoords[pip] ?? pipCoords[4]) {
+        ctx.fillStyle = '#090a0f';
+        ctx.beginPath();
+        ctx.arc(cx + px, cy + py, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = used ? '#334155' : '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(cx + px, cy + py, 9, 0, Math.PI * 2);
+        ctx.fill();
+        if (!used) {
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath();
+          ctx.arc(cx + px - 2, cy + py - 2, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    } else if (room.kind === 'bedroom') {
+      // Authentic Isaac Clean / Dirty Bedroom Center Rug & Bombable Crawl Space Hatch!
+      const cx = STAGE_W / 2;
+      const cy = STAGE_H / 2 + 24;
+      const clean = Boolean(room.bedroomClean);
+      ctx.save();
+      if (!room.bedroomRugBombed) {
+        ctx.fillStyle = clean ? 'rgba(153, 27, 27, 0.52)' : 'rgba(71, 85, 105, 0.44)';
+        ctx.fillRect(cx - 86, cy - 50, 172, 100);
+        ctx.strokeStyle = clean ? '#facc15' : '#64748b';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(cx - 82, cy - 46, 164, 92);
+        ctx.strokeStyle = clean ? 'rgba(254, 240, 138, 0.5)' : 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(cx - 72, cy - 36, 144, 72);
+        ctx.fillStyle = clean ? 'rgba(254, 240, 138, 0.55)' : 'rgba(203, 213, 225, 0.5)';
+        ctx.font = 'bold 8px Silkscreen, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('LOOSE FLOORBOARDS UNDER RUG', cx, cy + 62);
+      } else {
+        // Revealed Crawl Space Trapdoor Hatch!
+        ctx.fillStyle = '#090a0f';
+        ctx.fillRect(cx - 34, cy - 28, 68, 56);
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(cx - 34, cy - 28, 68, 56);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(cx - 12, cy - 24, 4, 48);
+        ctx.fillRect(cx + 8, cy - 24, 4, 48);
+        for (let ry = cy - 16; ry <= cy + 18; ry += 10) {
+          ctx.fillRect(cx - 10, ry, 20, 3);
+        }
+      }
+      ctx.restore();
+    } else if (room.kind === 'library') {
+      // Scholar's Burgundy Carpet + Mahogany Bookshelves along top wall!
+      ctx.save();
+      ctx.fillStyle = 'rgba(127, 29, 29, 0.38)';
+      ctx.fillRect(STAGE_W / 2 - 190, STAGE_H / 2 - 42, 380, 96);
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(STAGE_W / 2 - 186, STAGE_H / 2 - 38, 372, 88);
+      for (const sx of [165, 295, 595, 725]) {
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(sx - 36, FLOOR_TOP + 2, 72, 34);
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx - 36, FLOOR_TOP + 2, 72, 34);
+        const bookCols = ['#dc2626', '#2563eb', '#16a34a', '#ca8a04', '#9333ea', '#0891b2'];
+        for (let b = 0; b < 9; b++) {
+          ctx.fillStyle = bookCols[(b + sx) % bookCols.length];
+          ctx.fillRect(sx - 31 + b * 7, FLOOR_TOP + 6, 5, 11);
+          ctx.fillStyle = bookCols[(b + 3) % bookCols.length];
+          ctx.fillRect(sx - 31 + b * 7, FLOOR_TOP + 20, 5, 11);
+        }
+      }
+      ctx.restore();
+    } else if (room.kind === 'arcade') {
+      // Checkered Red & Gold Arcade Floor Mat!
+      ctx.save();
+      ctx.fillStyle = 'rgba(180, 83, 9, 0.24)';
+      ctx.fillRect(STAGE_W / 2 - 230, STAGE_H / 2 - 58, 460, 128);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(STAGE_W / 2 - 230, STAGE_H / 2 - 58, 460, 128);
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 10px Silkscreen, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('★ GOBLIN COIN ARCADE ★', STAGE_W / 2, STAGE_H / 2 - 70);
+      ctx.restore();
+    } else if (room.kind === 'cursed') {
+      // Occult Crimson Circle etched on Curse Room floor!
+      ctx.save();
+      ctx.strokeStyle = 'rgba(225, 29, 72, 0.34)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(STAGE_W / 2, STAGE_H / 2, 92, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(STAGE_W / 2, STAGE_H / 2, 64, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (room.kind === 'observatory') {
+      // Swirling Cosmic Starfield Mosaic on Planetarium floor!
+      const t = performance.now() * 0.001;
+      ctx.save();
+      const grad = ctx.createRadialGradient(STAGE_W / 2, STAGE_H / 2, 16, STAGE_W / 2, STAGE_H / 2, 155);
+      grad.addColorStop(0, 'rgba(34, 211, 238, 0.22)');
+      grad.addColorStop(0.55, 'rgba(30, 27, 75, 0.45)');
+      grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(STAGE_W / 2, STAGE_H / 2, 155, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.4)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(STAGE_W / 2, STAGE_H / 2, 118, 48, 0.28, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let s = 0; s < 14; s++) {
+        const a = s * 1.9 + t * 0.15;
+        const r = 45 + (s % 4) * 28;
+        ctx.fillStyle = s % 3 === 0 ? '#fef08a' : '#67e8f9';
+        ctx.fillRect(STAGE_W / 2 + Math.cos(a) * r, STAGE_H / 2 + Math.sin(a) * r * 0.72, 2.5, 2.5);
+      }
+      ctx.restore();
+    } else if (room.kind === 'vault') {
+      // Riveted Iron Floor Vault Grating!
+      ctx.save();
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.36)';
+      ctx.fillRect(STAGE_W / 2 - 150, STAGE_H / 2 - 86, 300, 172);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(STAGE_W / 2 - 150, STAGE_H / 2 - 86, 300, 172);
+      ctx.restore();
     }
 
     this.renderDoorsAndSecretWalls(ctx, room);
@@ -13577,6 +14520,10 @@ export class DungeonEngine {
             ? p.gold >= (pk.cost ?? 14)
             : pk.kind === 'enchant_anvil' || pk.kind === 'darkmoon_wheel'
             ? p.gold >= (pk.cost ?? 9)
+            : pk.kind === 'slot_machine'
+            ? p.gold >= (pk.cost ?? 1)
+            : pk.kind === 'shell_beggar'
+            ? p.gold >= (pk.cost ?? 2)
             : pk.kind === 'blood_altar'
             ? this.runConfig.challengeId !== 'chal_hardcore' && p.hp > 1
             : pk.kind === 'locked_chest'
@@ -13593,6 +14540,20 @@ export class DungeonEngine {
             ? ARTIFACT_MAP[pk.artifactId].color
             : pk.kind === 'training_spec' && pk.specDef
             ? pk.specDef.color
+            : pk.kind === 'slot_machine' || pk.kind === 'gold_chest'
+            ? '#facc15'
+            : pk.kind === 'shell_beggar'
+            ? '#c084fc'
+            : pk.kind === 'bedroom_bed'
+            ? '#fef08a'
+            : pk.kind === 'dice_floor'
+            ? '#38bdf8'
+            : pk.kind === 'red_chest'
+            ? '#f43f5e'
+            : pk.kind === 'challenge_reward'
+            ? room.kind === 'boss_challenge'
+              ? '#ef4444'
+              : '#facc15'
             : pk.relic
             ? getRarityColor(pk.relic.rarity)
             : pk.trinket?.color ??
@@ -13668,6 +14629,18 @@ export class DungeonEngine {
             ? 'Arcane Tome'
             : pk.kind === 'switch_plate'
             ? 'Trap Switch'
+            : pk.kind === 'slot_machine'
+            ? `Slot Machine (${pk.cost ?? 1}g)`
+            : pk.kind === 'shell_beggar'
+            ? `Shell Game (${pk.cost ?? 2}g)`
+            : pk.kind === 'bedroom_bed'
+            ? 'Innkeeper Bed'
+            : pk.kind === 'dice_floor'
+            ? `Roll ${pk.value ?? room.diceNumber ?? 4}-Pip Die`
+            : pk.kind === 'red_chest'
+            ? 'Red Chest'
+            : pk.kind === 'gold_chest'
+            ? 'Golden Chest'
             : 'Red Heart');
 
         if (isHovered || isNearby) {
@@ -13682,37 +14655,39 @@ export class DungeonEngine {
           ctx.restore();
         }
 
-        // Authentic Binding of Isaac Chiseled Stone Pedestal!
-        ctx.save();
-        // Ground contact shadow
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-        ctx.beginPath();
-        ctx.ellipse(pk.x, pk.y + 18, 22, 7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Pedestal pillar body
-        const pedBase = isOldGod ? '#2c1528' : isCathedral ? '#3b4354' : '#3a3b42';
-        const pedTop = isOldGod ? '#4b1f43' : isCathedral ? '#64748b' : '#5e5f68';
-        const pedHi = isOldGod ? '#9333ea' : isCathedral ? '#fef08a' : '#8e8f9a';
-        ctx.fillStyle = '#090a0f';
-        ctx.fillRect(pk.x - 19, pk.y + 1, 38, 17);
-        ctx.fillRect(pk.x - 21, pk.y + 13, 42, 6);
-        // Stone pillar & stepped cap
-        ctx.fillStyle = pedBase;
-        ctx.fillRect(pk.x - 17, pk.y + 6, 34, 11);
-        ctx.fillStyle = pedTop;
-        ctx.fillRect(pk.x - 17, pk.y + 2, 34, 5);
-        ctx.fillStyle = pedHi;
-        ctx.fillRect(pk.x - 16, pk.y + 2, 32, 2);
-        // Subtle chiseled cracks
-        ctx.fillStyle = '#18181f';
-        ctx.fillRect(pk.x - 9, pk.y + 8, 2, 6);
-        ctx.fillRect(pk.x + 8, pk.y + 9, 2, 5);
-        if (isHovered || isNearby) {
-          ctx.strokeStyle = isNearby ? '#fef08a' : col;
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(pk.x - 19, pk.y + 1, 38, 17);
+        // Authentic Binding of Isaac Chiseled Stone Pedestal (skipped for floor-embedded Dice & Bed/Machines!)
+        if (pk.kind !== 'dice_floor' && pk.kind !== 'bedroom_bed' && pk.kind !== 'slot_machine') {
+          ctx.save();
+          // Ground contact shadow
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(pk.x, pk.y + 18, 22, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Pedestal pillar body
+          const pedBase = isOldGod ? '#2c1528' : isCathedral ? '#3b4354' : '#3a3b42';
+          const pedTop = isOldGod ? '#4b1f43' : isCathedral ? '#64748b' : '#5e5f68';
+          const pedHi = isOldGod ? '#9333ea' : isCathedral ? '#fef08a' : '#8e8f9a';
+          ctx.fillStyle = '#090a0f';
+          ctx.fillRect(pk.x - 19, pk.y + 1, 38, 17);
+          ctx.fillRect(pk.x - 21, pk.y + 13, 42, 6);
+          // Stone pillar & stepped cap
+          ctx.fillStyle = pedBase;
+          ctx.fillRect(pk.x - 17, pk.y + 6, 34, 11);
+          ctx.fillStyle = pedTop;
+          ctx.fillRect(pk.x - 17, pk.y + 2, 34, 5);
+          ctx.fillStyle = pedHi;
+          ctx.fillRect(pk.x - 16, pk.y + 2, 32, 2);
+          // Subtle chiseled cracks
+          ctx.fillStyle = '#18181f';
+          ctx.fillRect(pk.x - 9, pk.y + 8, 2, 6);
+          ctx.fillRect(pk.x + 8, pk.y + 9, 2, 5);
+          if (isHovered || isNearby) {
+            ctx.strokeStyle = isNearby ? '#fef08a' : col;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(pk.x - 19, pk.y + 1, 38, 17);
+          }
+          ctx.restore();
         }
-        ctx.restore();
 
         const sprite = pk.kind === 'artifact_part'
           ? getIconSprite('crown_crest', col)
@@ -13752,8 +14727,12 @@ export class DungeonEngine {
           ? getCompanionSprite('ally_npc')
           : pk.kind === 'gather_node'
           ? getIconSprite(pk.nodeKind === 'herb' ? 'herb_node' : pk.nodeKind === 'crystal' ? 'crystal_node' : 'ore_node')
-          : pk.kind === 'locked_chest'
+          : pk.kind === 'locked_chest' || pk.kind === 'gold_chest'
           ? getIconSprite('chest_locked')
+          : pk.kind === 'red_chest'
+          ? getIconSprite('cursed_crest', '#f43f5e')
+          : pk.kind === 'shell_beggar'
+          ? getIconSprite('coin_crest', '#c084fc')
           : pk.kind === 'arcane_tome'
           ? getIconSprite('arcane_tome')
           : pk.kind === 'switch_plate'
@@ -13773,15 +14752,73 @@ export class DungeonEngine {
           ctx.restore();
         }
 
-        // Draw subtle item aura behind bobbing Isaac pedestal sprite
-        ctx.save();
-        ctx.fillStyle = `${col}24`;
-        ctx.beginPath();
-        ctx.arc(pk.x, pk.y - 15 + bob, 17, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        if (pk.kind === 'slot_machine') {
+          // Crisp Pixel-Art Goblin Slot Machine Cabinet!
+          ctx.save();
+          ctx.fillStyle = '#090a0f';
+          ctx.fillRect(pk.x - 20, pk.y - 30, 40, 44);
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(pk.x - 18, pk.y - 28, 36, 40);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(pk.x - 15, pk.y - 25, 30, 6);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(pk.x - 14, pk.y - 16, 28, 13);
+          for (const rx of [-9, 0, 9]) {
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(pk.x + rx - 3, pk.y - 14, 6, 9);
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(pk.x + rx - 1, pk.y - 11, 2, 3);
+          }
+          // Lever handle
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(pk.x + 20, pk.y - 18, 4, 16);
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(pk.x + 22, pk.y - 20, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (pk.kind === 'bedroom_bed') {
+          // Crisp Pixel-Art Cozy Innkeeper Bed!
+          ctx.save();
+          ctx.fillStyle = '#090a0f';
+          ctx.fillRect(pk.x - 28, pk.y - 26, 56, 40);
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(pk.x - 26, pk.y - 24, 52, 36);
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(pk.x - 26, pk.y - 24, 52, 8);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(pk.x - 20, pk.y - 14, 16, 10);
+          ctx.fillRect(pk.x + 4, pk.y - 14, 16, 10);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(pk.x - 24, pk.y - 3, 48, 15);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(pk.x - 24, pk.y - 3, 48, 3);
+          ctx.restore();
+        } else if (pk.kind === 'red_chest') {
+          // Authentic Isaac Cursed Crimson Red Chest!
+          ctx.save();
+          ctx.fillStyle = '#090a0f';
+          ctx.fillRect(pk.x - 16, pk.y - 22 + bob * 0.4, 32, 24);
+          ctx.fillStyle = '#991b1b';
+          ctx.fillRect(pk.x - 14, pk.y - 20 + bob * 0.4, 28, 20);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(pk.x - 14, pk.y - 20 + bob * 0.4, 28, 8);
+          ctx.fillStyle = '#18181b';
+          ctx.fillRect(pk.x - 14, pk.y - 12 + bob * 0.4, 28, 3);
+          ctx.fillStyle = '#fca5a5';
+          ctx.fillRect(pk.x - 3, pk.y - 14 + bob * 0.4, 6, 7);
+          ctx.restore();
+        } else if (pk.kind !== 'dice_floor') {
+          // Draw subtle item aura behind bobbing Isaac pedestal sprite
+          ctx.save();
+          ctx.fillStyle = `${col}24`;
+          ctx.beginPath();
+          ctx.arc(pk.x, pk.y - 15 + bob, 17, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
 
-        ctx.drawImage(sprite, pk.x - 16, pk.y - 31 + bob, 32, 32);
+          ctx.drawImage(sprite, pk.x - 16, pk.y - 31 + bob, 32, 32);
+        }
 
         // Clean Isaac pedestal presentation: keep item/shop pedestals pure (icon + price tag + EID hover tooltip),
         // and only render floating world labels on interactive shrines/altars/spec stands or when hovered/nearby.
@@ -13798,7 +14835,13 @@ export class DungeonEngine {
           pk.kind === 'arcane_tome' ||
           pk.kind === 'switch_plate' ||
           pk.kind === 'world_buff_shrine' ||
-          pk.kind === 'enchant_anvil';
+          pk.kind === 'enchant_anvil' ||
+          pk.kind === 'slot_machine' ||
+          pk.kind === 'shell_beggar' ||
+          pk.kind === 'bedroom_bed' ||
+          pk.kind === 'dice_floor' ||
+          pk.kind === 'red_chest' ||
+          pk.kind === 'gold_chest';
         if (isWorldInteractable) {
           const rawUpper = label.toUpperCase();
           ctx.font = 'bold 9px Silkscreen, monospace';
@@ -13844,6 +14887,18 @@ export class DungeonEngine {
               ? `[${kInt}] FLIP SWITCH`
               : pk.kind === 'world_buff_shrine'
               ? `[${kInt}] CLAIM BUFF`
+              : pk.kind === 'slot_machine'
+              ? `[${kInt}] SPIN (${pk.cost ?? 1}g)`
+              : pk.kind === 'shell_beggar'
+              ? `[${kInt}] PLAY (${pk.cost ?? 2}g)`
+              : pk.kind === 'bedroom_bed'
+              ? `[${kInt}] SLEEP & HEAL`
+              : pk.kind === 'dice_floor'
+              ? `[${kInt}] ROLL ${pk.value ?? room.diceNumber ?? 4}-PIP DIE!`
+              : pk.kind === 'red_chest' || pk.kind === 'gold_chest'
+              ? `[${kInt}] OPEN CHEST`
+              : pk.kind === 'challenge_reward'
+              ? `[${kInt}] CLAIM & FIGHT!`
               : isShop
               ? `[${kInt}] BUY ${pk.cost}g`
               : isOldGod
@@ -14170,14 +15225,18 @@ export class DungeonEngine {
   }
 
   private renderDoorsAndSecretWalls(ctx: CanvasRenderingContext2D, room: FloorRoom): void {
+    const p = this.player;
     for (const d of room.doorList) {
-      // Draw subtle glowing Cracked Stone Wall if hiding an unrevealed Secret Room!
+      const cx = d.x + d.w / 2;
+      const cy = d.y + d.h / 2;
+      const target = this.rooms.get(this.keyOf(d.targetGx, d.targetGy));
+
+      // Subtle hairline masonry fissure hiding an unrevealed Secret or Super Secret Room!
       if (d.isSecret) {
+        const isSuper = target?.kind === 'super_secret';
         ctx.save();
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.58)';
-        ctx.lineWidth = 2.5;
-        const cx = d.x + d.w / 2;
-        const cy = d.y + d.h / 2;
+        ctx.strokeStyle = isSuper ? 'rgba(192, 132, 252, 0.45)' : 'rgba(250, 204, 21, 0.55)';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.moveTo(cx - 14, cy - 10);
         ctx.lineTo(cx - 2, cy - 2);
@@ -14191,76 +15250,640 @@ export class DungeonEngine {
         continue;
       }
 
-      const target = this.rooms.get(this.keyOf(d.targetGx, d.targetGy));
-      const isBoss = target?.kind === 'boss';
-      const isTreasure = target?.kind === 'treasure';
-      const isShop = target?.kind === 'shop';
-      const isCursed = target?.kind === 'cursed';
-      const isSecret = target?.kind === 'secret';
-      const isEvent = target?.kind === 'event';
-      const isObservatory = target?.kind === 'observatory';
+      // Determine the dominant visual door theme (special room door shows from BOTH outside and inside!)
+      const isSpecialVisual = (k?: RoomKind) =>
+        k !== undefined && k !== 'combat' && k !== 'start' && k !== 'miniboss';
+      const doorKind: RoomKind = isSpecialVisual(target?.kind)
+        ? target!.kind
+        : isSpecialVisual(room.kind)
+        ? room.kind
+        : 'combat';
 
-      const frameColor = isBoss
-        ? '#dc2626'
-        : isObservatory
-        ? '#22d3ee'
-        : isTreasure || isSecret
-        ? '#eab308'
-        : isShop
-        ? '#22c55e'
-        : isCursed
-        ? '#9333ea'
-        : isEvent
-        ? '#38bdf8'
-        : '#7a879e';
+      // Determine whether this door is currently barred/locked
+      const challengeHpLocked =
+        target?.kind === 'challenge' &&
+        !target.visited &&
+        !(p.hp >= p.maxHp || p.hp + p.soulHp >= p.maxHp);
+      const bossChalHpLocked =
+        target?.kind === 'boss_challenge' && !target.visited && p.hp > 2;
+      const isBoarded = Boolean(target?.kind === 'bedroom' && target.bedroomBoarded);
+      const isArcadeLocked = Boolean(target?.kind === 'arcade' && target.arcadeLocked);
+      const dicePip = target?.kind === 'dice' ? target.diceNumber ?? 4 : room.kind === 'dice' ? room.diceNumber ?? 4 : 4;
 
-      ctx.fillStyle = '#181c26';
-      ctx.fillRect(d.x - 4, d.y - 4, d.w + 8, d.h + 8);
-      ctx.strokeStyle = frameColor;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(d.x - 2, d.y - 2, d.w + 4, d.h + 4);
+      const rot = d.dir === 'N' ? 0 : d.dir === 'S' ? Math.PI : d.dir === 'E' ? Math.PI / 2 : -Math.PI / 2;
 
-      if (room.cleared) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      this.drawIsaacDoorArchway(ctx, {
+        kind: doorKind,
+        isOpen: room.cleared && !challengeHpLocked && !bossChalHpLocked && !isBoarded && !isArcadeLocked,
+        inCombatLocked: !room.cleared,
+        healthGateLocked: challengeHpLocked || bossChalHpLocked,
+        isBoarded,
+        isArcadeLocked,
+        dicePip,
+      });
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Authentic Binding of Isaac Architectural Doorway Renderer!
+   * Drawn in canonical North-facing local space (width 76, height 58, room interior at y = +28)
+   * and rotated cleanly onto N / S / E / W dungeon walls.
+   */
+  private drawIsaacDoorArchway(
+    ctx: CanvasRenderingContext2D,
+    opts: {
+      kind: RoomKind;
+      isOpen: boolean;
+      inCombatLocked: boolean;
+      healthGateLocked: boolean;
+      isBoarded: boolean;
+      isArcadeLocked: boolean;
+      dicePip: number;
+    }
+  ): void {
+    const { kind, isOpen, inCombatLocked, healthGateLocked, isBoarded, isArcadeLocked, dicePip } = opts;
+    const t = performance.now() * 0.004;
+
+    // 1. Secret / Super Secret Bombed Cavern Opening (irregular craggy hole blown through wall!)
+    if (kind === 'secret' || kind === 'super_secret') {
+      const isSuper = kind === 'super_secret';
+      // Dark jagged stone blast silhouette
+      ctx.fillStyle = '#090a0f';
+      ctx.beginPath();
+      ctx.moveTo(-34, 28);
+      ctx.lineTo(-32, 6);
+      ctx.lineTo(-26, -12);
+      ctx.lineTo(-14, -22);
+      ctx.lineTo(0, -26);
+      ctx.lineTo(16, -22);
+      ctx.lineTo(28, -10);
+      ctx.lineTo(33, 8);
+      ctx.lineTo(34, 28);
+      ctx.closePath();
+      ctx.fill();
+
+      // Craggy inner stone rim
+      ctx.strokeStyle = isSuper ? '#7c3aed' : '#78716c';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Deep cavern darkness + shimmer
+      ctx.fillStyle = isSuper ? 'rgba(139, 92, 246, 0.24)' : 'rgba(250, 204, 21, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 20, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Scattered rubble chunks around threshold
+      ctx.fillStyle = '#57534e';
+      ctx.fillRect(-35, 22, 8, 5);
+      ctx.fillRect(27, 21, 9, 6);
+      ctx.fillRect(-26, 26, 5, 4);
+      ctx.fillRect(19, 25, 6, 4);
+      if (isSuper) {
+        ctx.fillStyle = '#c084fc';
+        ctx.fillRect(-22, -12, 3, 3);
+        ctx.fillRect(18, -14, 3, 3);
+      }
+      return;
+    }
+
+    // 2. Choose Biome-Matched or Special Room Architectural Palette!
+    const palettes: Record<
+      string,
+      { outer: string; main: string; hi: string; trim: string; glow: string; doorWood: string }
+    > = {
+      combat: {
+        outer: '#090b10',
+        main: this.floorDef.obstacleFill,
+        hi: this.floorDef.obstacleTop,
+        trim: '#94a3b8',
+        glow: 'rgba(148, 163, 184, 0.14)',
+        doorWood: '#4a3222',
+      },
+      treasure: {
+        outer: '#1c1104',
+        main: '#b45309',
+        hi: '#facc15',
+        trim: '#fef08a',
+        glow: 'rgba(250, 204, 21, 0.36)',
+        doorWood: '#92400e',
+      },
+      boss: {
+        outer: '#160407',
+        main: '#7f1d1d',
+        hi: '#dc2626',
+        trim: '#e2e8f0',
+        glow: 'rgba(220, 38, 38, 0.42)',
+        doorWood: '#450a0a',
+      },
+      shop: {
+        outer: '#140c06',
+        main: '#78350f',
+        hi: '#d97706',
+        trim: '#fde047',
+        glow: 'rgba(34, 197, 94, 0.28)',
+        doorWood: '#5c2d0e',
+      },
+      cursed: {
+        outer: '#0d0410',
+        main: '#4c1d3d',
+        hi: '#9f1239',
+        trim: '#f43f5e',
+        glow: 'rgba(190, 18, 60, 0.42)',
+        doorWood: '#2e1027',
+      },
+      sacrifice: {
+        outer: '#0f0b0e',
+        main: '#44403c',
+        hi: '#78716c',
+        trim: '#dc2626',
+        glow: 'rgba(220, 38, 38, 0.3)',
+        doorWood: '#292524',
+      },
+      challenge: {
+        outer: '#090d14',
+        main: '#334155',
+        hi: '#64748b',
+        trim: '#e2e8f0',
+        glow: 'rgba(250, 204, 21, 0.22)',
+        doorWood: '#1e293b',
+      },
+      boss_challenge: {
+        outer: '#140507',
+        main: '#450a0a',
+        hi: '#991b1b',
+        trim: '#f87171',
+        glow: 'rgba(239, 68, 68, 0.35)',
+        doorWood: '#2c0709',
+      },
+      arcade: {
+        outer: '#1a0d05',
+        main: '#9a3412',
+        hi: '#f59e0b',
+        trim: '#fef08a',
+        glow: 'rgba(250, 204, 21, 0.32)',
+        doorWood: '#7c2d12',
+      },
+      library: {
+        outer: '#120804',
+        main: '#5c240c',
+        hi: '#b45309',
+        trim: '#fbbf24',
+        glow: 'rgba(251, 191, 36, 0.25)',
+        doorWood: '#451a03',
+      },
+      vault: {
+        outer: '#080b10',
+        main: '#374151',
+        hi: '#6b7280',
+        trim: '#cbd5e1',
+        glow: 'rgba(203, 213, 225, 0.26)',
+        doorWood: '#1f2937',
+      },
+      bedroom: {
+        outer: '#120a05',
+        main: '#6b3e1e',
+        hi: '#a16207',
+        trim: '#fde68a',
+        glow: 'rgba(253, 230, 138, 0.26)',
+        doorWood: '#4d2b12',
+      },
+      dice: {
+        outer: '#090b12',
+        main: '#1e293b',
+        hi: '#e2e8f0',
+        trim: '#38bdf8',
+        glow: 'rgba(56, 189, 248, 0.32)',
+        doorWood: '#0f172a',
+      },
+      observatory: {
+        outer: '#050817',
+        main: '#1e1b4b',
+        hi: '#3b82f6',
+        trim: '#67e8f9',
+        glow: 'rgba(34, 211, 238, 0.42)',
+        doorWood: '#0f172a',
+      },
+      event: {
+        outer: '#060d18',
+        main: '#1d4ed8',
+        hi: '#38bdf8',
+        trim: '#bae6fd',
+        glow: 'rgba(56, 189, 248, 0.32)',
+        doorWood: '#1e3a8a',
+      },
+    };
+    const pal = palettes[kind] ?? palettes.combat;
+
+    // 3. Outer Stepped Stone Archway Silhouette (True Rounded-Top Isaac Dungeon Arch!)
+    ctx.fillStyle = pal.outer;
+    ctx.beginPath();
+    ctx.moveTo(-38, 28);
+    ctx.lineTo(-38, -2);
+    ctx.arc(0, -2, 38, Math.PI, 0, false);
+    ctx.lineTo(38, 28);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner Arch Stonework Body
+    ctx.fillStyle = pal.main;
+    ctx.beginPath();
+    ctx.moveTo(-34, 28);
+    ctx.lineTo(-34, -2);
+    ctx.arc(0, -2, 34, Math.PI, 0, false);
+    ctx.lineTo(34, 28);
+    ctx.closePath();
+    ctx.fill();
+
+    // Top-Bevel Highlight Rim + Segmented Voussoir Masonry Cuts!
+    ctx.strokeStyle = pal.hi;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, -2, 32, Math.PI + 0.12, -0.12, false);
+    ctx.stroke();
+
+    // Stone arch masonry joints (voussoir lines)
+    ctx.strokeStyle = pal.outer;
+    ctx.lineWidth = 2;
+    for (const ang of [Math.PI * 1.18, Math.PI * 1.36, Math.PI * 1.64, Math.PI * 1.82]) {
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * 23, -2 + Math.sin(ang) * 23);
+      ctx.lineTo(Math.cos(ang) * 35, -2 + Math.sin(ang) * 35);
+      ctx.stroke();
+    }
+    // Side pillar plinth blocks & horizontal stone grooves
+    ctx.fillStyle = pal.hi;
+    ctx.fillRect(-35, 22, 12, 6);
+    ctx.fillRect(23, 22, 12, 6);
+    ctx.fillStyle = pal.outer;
+    ctx.fillRect(-35, 10, 11, 2);
+    ctx.fillRect(24, 10, 11, 2);
+
+    // Special Arch Details: Boss Bone Horns / Vault Rivets / Planetarium Stars / Arcade Stripes!
+    if (kind === 'boss') {
+      // Curved ivory bone horns flanking Boss archway!
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-40, -18, 7, 16);
+      ctx.fillRect(-43, -26, 6, 10);
+      ctx.fillRect(33, -18, 7, 16);
+      ctx.fillRect(37, -26, 6, 10);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-38, -8, 5, 5);
+      ctx.fillRect(33, -8, 5, 5);
+    } else if (kind === 'vault') {
+      // Heavy steel rivets around Vault arch!
+      ctx.fillStyle = '#e2e8f0';
+      for (const [rx, ry] of [[-29, 4], [-29, 16], [27, 4], [27, 16], [-20, -22], [18, -22]]) {
+        ctx.fillRect(rx, ry, 3, 3);
+      }
+    } else if (kind === 'observatory') {
+      // Twinkling starlight inlaid in Planetarium arch!
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(-29, 2, 2.5, 2.5);
+      ctx.fillRect(27, 6, 2.5, 2.5);
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillRect(-23, -18, 2.5, 2.5);
+      ctx.fillRect(21, -16, 2.5, 2.5);
+    } else if (kind === 'arcade') {
+      // Red & gold carnival awning stripes on top rim
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-28, -16, 8, 5);
+      ctx.fillRect(-10, -26, 8, 5);
+      ctx.fillRect(10, -26, 8, 5);
+      ctx.fillRect(20, -16, 8, 5);
+    }
+
+    // 4. Inner Doorway Passage Opening (Arched Void!)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-23, 28);
+    ctx.lineTo(-23, 0);
+    ctx.arc(0, 0, 23, Math.PI, 0, false);
+    ctx.lineTo(23, 28);
+    ctx.closePath();
+    ctx.clip();
+
+    if (isOpen) {
+      // Deep black open passageway with atmospheric room glow!
+      ctx.fillStyle = '#05070c';
+      ctx.fillRect(-24, -24, 48, 54);
+      const glowGrad = ctx.createRadialGradient(0, 22, 2, 0, 14, 28);
+      glowGrad.addColorStop(0, pal.glow);
+      glowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glowGrad;
+      ctx.fillRect(-24, -24, 48, 54);
+      if (kind === 'boss' || kind === 'observatory' || kind === 'cursed') {
+        ctx.fillStyle = pal.glow;
+        ctx.globalAlpha = 0.45 + Math.sin(t * 2) * 0.25;
+        ctx.fillRect(-24, -24, 48, 54);
+        ctx.globalAlpha = 1;
+      }
+    } else {
+      // CLOSED DOOR INTERIOR (Combat Timber Doors / Iron Portcullis / Arcade Coin Door / Boarded Planks)
+      if (healthGateLocked) {
+        // Challenge / Boss Challenge: Dark void behind gleaming Iron Portcullis Bars!
         ctx.fillStyle = '#07090f';
-        ctx.fillRect(d.x + 4, d.y + 4, d.w - 8, d.h - 8);
-        ctx.fillStyle = isBoss
-          ? 'rgba(220, 38, 38, 0.25)'
-          : isObservatory
-          ? 'rgba(34, 211, 238, 0.32)'
-          : isTreasure || isSecret
-          ? 'rgba(234, 179, 8, 0.28)'
-          : isShop
-          ? 'rgba(34, 197, 94, 0.25)'
-          : isCursed
-          ? 'rgba(147, 51, 234, 0.28)'
-          : 'rgba(70, 224, 214, 0.16)';
-        ctx.fillRect(d.x + 8, d.y + 8, d.w - 16, d.h - 16);
+        ctx.fillRect(-24, -24, 48, 54);
+        ctx.fillStyle = kind === 'boss_challenge' ? '#991b1b' : '#64748b';
+        for (let bx = -16; bx <= 16; bx += 8) {
+          ctx.fillRect(bx - 1.5, -24, 3, 52);
+        }
+        ctx.fillStyle = kind === 'boss_challenge' ? '#f87171' : '#cbd5e1';
+        ctx.fillRect(-24, 4, 48, 4);
+        ctx.fillRect(-24, 18, 48, 4);
       } else {
-        ctx.fillStyle = '#232838';
-        ctx.fillRect(d.x + 4, d.y + 4, d.w - 8, d.h - 8);
-        ctx.fillStyle = '#5c667d';
-        if (d.dir === 'N' || d.dir === 'S') {
-          for (let bx = d.x + 12; bx < d.x + d.w - 10; bx += 14) ctx.fillRect(bx, d.y + 4, 4, d.h - 8);
-        } else {
-          for (let by = d.y + 12; by < d.y + d.h - 10; by += 14) ctx.fillRect(d.x + 4, by, d.w - 8, 4);
+        // Banded Double Wooden / Iron Dungeon Doors slammed shut!
+        ctx.fillStyle = pal.doorWood;
+        ctx.fillRect(-24, -24, 48, 54);
+        // Vertical plank seams & central split
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.fillRect(-12, -24, 2, 54);
+        ctx.fillRect(10, -24, 2, 54);
+        ctx.fillStyle = '#090a0f';
+        ctx.fillRect(-1.5, -24, 3, 54);
+        // Iron cross-bands & door rings
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-24, -2, 48, 4);
+        ctx.fillRect(-24, 15, 48, 4);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(-9, 6, 4, 4);
+        ctx.fillRect(5, 6, 4, 4);
+        if (inCombatLocked) {
+          // Subtle red iron lock sheen during active combat
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+          ctx.fillRect(-24, -24, 48, 54);
         }
       }
 
-      // Crisp Pixel-Art Door Crests (zero emojis!)
-      const crest = isBoss
-        ? getIconSprite('skull_crest')
-        : isTreasure || isSecret
-        ? getIconSprite('crown_crest')
-        : isShop
-        ? getIconSprite('coin_crest')
-        : isCursed
-        ? getIconSprite('cursed_crest')
-        : isEvent
-        ? getIconSprite('event_crest')
-        : null;
-      if (crest) {
-        ctx.drawImage(crest, d.x + d.w / 2 - 12, d.y + d.h / 2 - 12, 24, 24);
+      // Arcade Locked Brass Coin-Slot Plate right on the door!
+      if (isArcadeLocked) {
+        ctx.fillStyle = '#090a0f';
+        ctx.fillRect(-11, -6, 22, 24);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(-9, -4, 18, 20);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-7, -2, 14, 2);
+        ctx.fillStyle = '#090a0f';
+        ctx.fillRect(-1.5, 1, 3, 11);
       }
+    }
+
+    // 5. Curse Room Razor Steel Spikes / Teeth lining the inner jambs & arch!
+    if (kind === 'cursed') {
+      const drawTooth = (tx: number, ty: number, dx: number, dy: number) => {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(tx - dy * 4.5, ty + dx * 4.5);
+        ctx.lineTo(tx + dy * 4.5, ty - dx * 4.5);
+        ctx.lineTo(tx + dx * 10, ty + dy * 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(tx + dx * 5 - dy * 2, ty + dy * 5 + dx * 2);
+        ctx.lineTo(tx + dx * 5 + dy * 2, ty + dy * 5 - dx * 2);
+        ctx.lineTo(tx + dx * 10, ty + dy * 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#090a0f';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      };
+      drawTooth(-23, 20, 1, 0);
+      drawTooth(-23, 8, 1, 0);
+      drawTooth(-21, -4, 0.9, 0.35);
+      drawTooth(23, 20, -1, 0);
+      drawTooth(23, 8, -1, 0);
+      drawTooth(21, -4, -0.9, 0.35);
+      drawTooth(-10, -21, 0.35, 0.9);
+      drawTooth(0, -23, 0, 1);
+      drawTooth(10, -21, -0.35, 0.9);
+    }
+
+    ctx.restore();
+
+    // Inner arch outline crisp ink border
+    ctx.strokeStyle = '#090a0f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-23, 28);
+    ctx.lineTo(-23, 0);
+    ctx.arc(0, 0, 23, Math.PI, 0, false);
+    ctx.lineTo(23, 28);
+    ctx.stroke();
+
+    // 6. Bedroom Double-Boarded Diagonal Wooden Planks (until bombed open!)
+    if (kind === 'bedroom') {
+      if (isBoarded) {
+        const drawPlank = (yOff: number, ang: number) => {
+          ctx.save();
+          ctx.translate(0, yOff);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#090a0f';
+          ctx.fillRect(-31, -5, 62, 10);
+          ctx.fillStyle = '#92400e';
+          ctx.fillRect(-29, -3.5, 58, 7);
+          ctx.fillStyle = '#d97706';
+          ctx.fillRect(-28, -3, 56, 2);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(-25, -1, 3, 3);
+          ctx.fillRect(22, -1, 3, 3);
+          ctx.restore();
+        };
+        drawPlank(4, -0.22);
+        drawPlank(15, 0.24);
+      } else {
+        // Splintered plank stubs left on frame after bombing!
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(-30, 1, 9, 5);
+        ctx.fillRect(21, 14, 9, 5);
+      }
+    }
+
+    // 7. Keystone Crest Mounted at Top of Archway (y = -27) — Authentic Isaac Room Identifiers!
+    const ky = -27;
+    if (kind === 'boss') {
+      // Iconic Crimson Horned Boss Skull Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-13, ky - 11, 26, 20);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(-11, ky - 9, 22, 12);
+      ctx.fillRect(-8, ky + 3, 16, 5);
+      // Glowing crimson eyes
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-8, ky - 4, 5, 5);
+      ctx.fillRect(3, ky - 4, 5, 5);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-6, ky - 2, 2.5, 2.5);
+      ctx.fillRect(4.5, ky - 2, 2.5, 2.5);
+      // Skull teeth
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-5, ky + 4, 2, 4);
+      ctx.fillRect(-1, ky + 4, 2, 4);
+      ctx.fillRect(3, ky + 4, 2, 4);
+    } else if (kind === 'treasure') {
+      // Embossed Golden Crown Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-12, ky - 8, 24, 15);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-10, ky - 6, 4, 10);
+      ctx.fillRect(-2, ky - 8, 4, 12);
+      ctx.fillRect(6, ky - 6, 4, 10);
+      ctx.fillRect(-10, ky + 1, 20, 4);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-1, ky + 1, 2, 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-8, ky + 1, 2, 2);
+      ctx.fillRect(6, ky + 1, 2, 2);
+    } else if (kind === 'shop') {
+      // Embossed Gold Coin Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.beginPath();
+      ctx.arc(0, ky, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(0, ky, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(-1.5, ky - 5, 3, 10);
+    } else if (kind === 'cursed') {
+      // Dark Crimson Fanged Skull Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-10, ky - 8, 20, 15);
+      ctx.fillStyle = '#be123c';
+      ctx.fillRect(-8, ky - 6, 16, 11);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(-5, ky - 3, 3, 3);
+      ctx.fillRect(2, ky - 3, 3, 3);
+    } else if (kind === 'sacrifice') {
+      // Crimson Blood-Spike Cross Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-9, ky - 9, 18, 18);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-2.5, ky - 7, 5, 14);
+      ctx.fillRect(-7, ky - 2.5, 14, 5);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(-1, ky - 6, 2, 12);
+    } else if (kind === 'challenge' || kind === 'boss_challenge') {
+      // Crossed Broadswords (+ Crimson Skull for Boss Challenge!)
+      const isBossC = kind === 'boss_challenge';
+      ctx.strokeStyle = '#090a0f';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-10, ky - 8);
+      ctx.lineTo(10, ky + 8);
+      ctx.moveTo(10, ky - 8);
+      ctx.lineTo(-10, ky + 8);
+      ctx.stroke();
+      ctx.strokeStyle = isBossC ? '#ef4444' : '#e2e8f0';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      if (isBossC) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-4, ky - 5, 8, 7);
+        ctx.fillStyle = '#090a0f';
+        ctx.fillRect(-3, ky - 3, 2, 2);
+        ctx.fillRect(1, ky - 3, 2, 2);
+      }
+    } else if (kind === 'arcade') {
+      // Bright Gold Slot Coin / Star Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-11, ky - 7, 22, 14);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-9, ky - 5, 18, 10);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-7, ky - 3, 4, 6);
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(-2, ky - 3, 4, 6);
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(3, ky - 3, 4, 6);
+    } else if (kind === 'library') {
+      // Open Illuminated Tome Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-12, ky - 7, 24, 14);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(-10, ky - 5, 20, 10);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(-8, ky - 4, 7, 8);
+      ctx.fillRect(1, ky - 4, 7, 8);
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-1, ky - 5, 2, 10);
+    } else if (kind === 'vault') {
+      // Heavy Iron Vault Padlock / Chest Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-9, ky - 8, 18, 16);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-5, ky - 7, 10, 5);
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-3, ky - 5, 6, 3);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-7, ky - 2, 14, 9);
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-1.5, ky + 1, 3, 4);
+    } else if (kind === 'bedroom') {
+      // Cozy Bed & Pillow Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-11, ky - 6, 22, 12);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-9, ky - 2, 18, 6);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-8, ky - 4, 7, 4);
+    } else if (kind === 'dice') {
+      // Crisp 1-6 Pip Die Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.fillRect(-10, ky - 10, 20, 20);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-8, ky - 8, 16, 16);
+      const miniPips: Record<number, [number, number][]> = {
+        1: [[0, 0]],
+        2: [[-4, -4], [4, 4]],
+        3: [[-4, -4], [0, 0], [4, 4]],
+        4: [[-4, -4], [4, -4], [-4, 4], [4, 4]],
+        5: [[-4, -4], [4, -4], [0, 0], [-4, 4], [4, 4]],
+        6: [[-4, -5], [4, -5], [-4, 0], [4, 0], [-4, 5], [4, 5]],
+      };
+      ctx.fillStyle = '#0284c7';
+      for (const [mx, my] of miniPips[dicePip] ?? miniPips[4]) {
+        ctx.fillRect(mx - 1.5, ky + my - 1.5, 3, 3);
+      }
+    } else if (kind === 'observatory') {
+      // Ringed Celestial Planet (Saturn) Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.beginPath();
+      ctx.arc(0, ky, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, ky, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, ky, 12, 3.8, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (kind === 'event') {
+      // Glowing Dalaran Arcane Diamond Keystone!
+      ctx.fillStyle = '#090a0f';
+      ctx.beginPath();
+      ctx.moveTo(0, ky - 9);
+      ctx.lineTo(9, ky);
+      ctx.lineTo(0, ky + 9);
+      ctx.lineTo(-9, ky);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(0, ky - 6.5);
+      ctx.lineTo(6.5, ky);
+      ctx.lineTo(0, ky + 6.5);
+      ctx.lineTo(-6.5, ky);
+      ctx.closePath();
+      ctx.fill();
     }
   }
 }

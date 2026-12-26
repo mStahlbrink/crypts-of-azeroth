@@ -2333,7 +2333,25 @@ export class AppController {
         if (mmKey !== lastMinimapKey) {
           lastMinimapKey = mmKey;
           const byCoord = new Map(snap.minimap.map((c) => [`${c.gx},${c.gy}`, c]));
-          const badgeKinds = new Set<IsaacRoomBadgeId>(['boss', 'treasure', 'shop', 'secret', 'cursed', 'observatory', 'event']);
+          const badgeKinds = new Set<IsaacRoomBadgeId>([
+            'boss',
+            'treasure',
+            'shop',
+            'secret',
+            'super_secret',
+            'cursed',
+            'sacrifice',
+            'challenge',
+            'boss_challenge',
+            'arcade',
+            'library',
+            'vault',
+            'bedroom',
+            'dice',
+            'miniboss',
+            'observatory',
+            'event',
+          ]);
           let mmHtml = '';
           for (let y = 0; y < GRID_SIZE; y++) {
             for (let x = 0; x < GRID_SIZE; x++) {
@@ -2353,9 +2371,10 @@ export class AppController {
                 if (cell.shape === 'narrow_v') clsList.push('narrow-v');
                 const clickable = snap.canFastTravel && cell.visited && cell.cleared && !cell.current;
                 if (clickable) clsList.push('fast-travel');
-                const badgeHtml = badgeKinds.has(cell.kind as IsaacRoomBadgeId)
-                  ? isaacRoomBadgeSvg(cell.kind as IsaacRoomBadgeId)
-                  : '';
+                // Classic Isaac surprise: Mini-Boss Sin room only reveals its skull badge once visited!
+                const showBadge =
+                  badgeKinds.has(cell.kind as IsaacRoomBadgeId) && (cell.kind !== 'miniboss' || cell.visited);
+                const badgeHtml = showBadge ? isaacRoomBadgeSvg(cell.kind as IsaacRoomBadgeId) : '';
                 mmHtml += clickable
                   ? `<div class="${clsList.join(' ')}" data-mm-gx="${x}" data-mm-gy="${y}" title="Click to Fast-Travel">${badgeHtml}</div>`
                   : `<div class="${clsList.join(' ')}">${badgeHtml}</div>`;

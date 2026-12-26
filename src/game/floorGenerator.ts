@@ -57,8 +57,28 @@ export const GRID_SIZE = 8;
 export const START_GX = 3;
 export const START_GY = 3;
 
-export type RoomKind = 'start' | 'combat' | 'treasure' | 'shop' | 'boss' | 'secret' | 'cursed' | 'event' | 'observatory';
+export type RoomKind =
+  | 'start'
+  | 'combat'
+  | 'treasure'
+  | 'shop'
+  | 'boss'
+  | 'secret'
+  | 'super_secret'
+  | 'cursed'
+  | 'sacrifice'
+  | 'challenge'
+  | 'boss_challenge'
+  | 'arcade'
+  | 'library'
+  | 'vault'
+  | 'bedroom'
+  | 'dice'
+  | 'miniboss'
+  | 'event'
+  | 'observatory';
 export type Dir = 'N' | 'S' | 'E' | 'W';
+export type SinKind = 'wrath' | 'greed' | 'sloth' | 'pride' | 'envy' | 'gluttony' | 'lust';
 
 export interface RoomDoor {
   dir: Dir;
@@ -114,7 +134,14 @@ export interface RoomPickup {
     | 'training_spec'
     | 'sayge_fortune'
     | 'blood_altar'
-    | 'boss_rush_relic';
+    | 'boss_rush_relic'
+    | 'slot_machine'
+    | 'shell_beggar'
+    | 'bedroom_bed'
+    | 'dice_floor'
+    | 'red_chest'
+    | 'gold_chest'
+    | 'challenge_reward';
   value?: number;
   cost?: number;
   onSale?: boolean;
@@ -201,6 +228,8 @@ export interface RoomEnemy {
   isClone?: boolean;
   isMograine?: boolean;
   isCharger?: boolean;
+  sinKind?: SinKind;
+  isSacrificeAngel?: 'uriel' | 'gabriel';
 }
 
 export interface FloorRoom {
@@ -255,6 +284,19 @@ export interface FloorRoom {
   bossRushWave?: number;
   spikesDisabled?: boolean;
   eventKind?: 'darkmoon' | 'enchant' | 'reforge' | 'rescue';
+  // Authentic Binding of Isaac Special Room state!
+  diceNumber?: 1 | 2 | 3 | 4 | 5 | 6;
+  diceUsed?: boolean;
+  bedroomClean?: boolean;
+  bedroomBoarded?: boolean;
+  bedroomRugBombed?: boolean;
+  arcadeLocked?: boolean;
+  sacrificeCount?: number;
+  challengeStarted?: boolean;
+  challengeWave?: number;
+  challengeTotalWaves?: number;
+  superSecretTheme?: 'hearts' | 'dark' | 'vault' | 'alchemy';
+  sinKind?: SinKind;
 }
 
 let genId = 100;
@@ -286,7 +328,23 @@ function createEmptyRoom(gx: number, gy: number, kind: RoomKind, name: string, s
     templateLabel: '',
     visited: kind === 'start',
     known: kind === 'start',
-    cleared: kind === 'start' || kind === 'treasure' || kind === 'shop' || kind === 'event' || kind === 'secret' || kind === 'observatory',
+    cleared:
+      kind === 'start' ||
+      kind === 'treasure' ||
+      kind === 'shop' ||
+      kind === 'event' ||
+      kind === 'secret' ||
+      kind === 'super_secret' ||
+      kind === 'cursed' ||
+      kind === 'sacrifice' ||
+      kind === 'challenge' ||
+      kind === 'boss_challenge' ||
+      kind === 'arcade' ||
+      kind === 'library' ||
+      kind === 'vault' ||
+      kind === 'bedroom' ||
+      kind === 'dice' ||
+      kind === 'observatory',
     isAmbush: false,
     waveNumber: 1,
     doors: { N: false, S: false, E: false, W: false },
@@ -354,10 +412,12 @@ export function rebuildFloorDoorLists(rooms: Map<string, FloorRoom>): void {
         const neighbor = rooms.get(keyOf(tx, ty));
         if (!neighbor || neighbor.roomId === room.roomId) continue;
 
-        // Check whether connection is an unrevealed secret wall
+        // Check whether connection is an unrevealed secret or super-secret wall
+        const neighborIsHiddenSecret = neighbor.kind === 'secret' || neighbor.kind === 'super_secret';
+        const roomIsHiddenSecret = room.kind === 'secret' || room.kind === 'super_secret';
         const isUnrevealedSecret =
-          (neighbor.kind === 'secret' && !neighbor.known && room.secretWalls[dir]) ||
-          (room.kind === 'secret' && !room.known);
+          (neighborIsHiddenSecret && !neighbor.known && room.secretWalls[dir]) ||
+          (roomIsHiddenSecret && !room.known);
 
         let x = 0;
         let y = 0;
@@ -396,7 +456,7 @@ export function rebuildFloorDoorLists(rooms: Map<string, FloorRoom>): void {
           entryY = cellCenterY;
         }
 
-        if (isUnrevealedSecret && room.kind !== 'secret') {
+        if (isUnrevealedSecret && !roomIsHiddenSecret) {
           room.doorList.push({
             dir,
             subCol: dc,
@@ -411,7 +471,7 @@ export function rebuildFloorDoorLists(rooms: Map<string, FloorRoom>): void {
             targetGy: ty,
             isSecret: true,
           });
-        } else if (neighbor.kind !== 'secret' || neighbor.known || room.kind === 'secret') {
+        } else if (!neighborIsHiddenSecret || neighbor.known || roomIsHiddenSecret) {
           room.doors[dir] = true;
           room.doorList.push({
             dir,
@@ -701,21 +761,10 @@ export function generateProceduralFloor(
   const rem2 = rem1.filter((c) => c !== vaultCoord);
   const shopCoord = rem2.find((c) => c.deg === 1) ?? rem2[0];
 
-  const rem3 = rem2.filter((c) => c !== shopCoord);
-  const cursedCoord =
-    rem3.length >= 2 && (floor.floorNumber >= 2 || gameRng.next() < 0.5)
-      ? rem3.find((c) => c.deg === 1) ?? rem3[rem3.length - 1]
-      : undefined;
-
-  // Special Event Room (Darkmoon Faire / Enchanting Anvil / Disenchanter / Ally Rescue) on Floors I+!
-  const rem4 = rem3.filter((c) => c !== cursedCoord);
-  const eventCoord =
-    rem4.length >= 2 ? rem4.find((c) => c.deg === 1) ?? rem4[rem4.length - 1] : undefined;
-
   // Blood Moon bonus Relic Vault!
-  const rem5 = rem4.filter((c) => c !== eventCoord);
+  const rem3 = rem2.filter((c) => c !== shopCoord);
   const bonusVaultCoord =
-    floorEvent === 'blood_moon' && rem5.length >= 2 ? rem5[rem5.length - 1] : undefined;
+    floorEvent === 'blood_moon' && rem3.length >= 2 ? rem3[rem3.length - 1] : undefined;
 
   const rooms = new Map<string, FloorRoom>();
   let combatIdx = 0;
@@ -742,12 +791,6 @@ export function generateProceduralFloor(
     } else if (shopCoord && c.gx === shopCoord.gx && c.gy === shopCoord.gy) {
       kind = 'shop';
       name = "Gazlowe's Goblin Stall";
-    } else if (cursedCoord && c.gx === cursedCoord.gx && c.gy === cursedCoord.gy) {
-      kind = 'cursed';
-      name = 'Cursed Bounty Vault';
-    } else if (eventCoord && c.gx === eventCoord.gx && c.gy === eventCoord.gy) {
-      kind = 'event';
-      name = 'Azeroth Encounter';
     } else {
       combatIdx++;
     }
@@ -813,6 +856,80 @@ export function generateProceduralFloor(
     else if ((hasN || hasS) && !(hasE && hasW)) narrowShape = 'narrow_v';
     else narrowShape = gameRng.next() < 0.5 ? 'narrow_h' : 'narrow_v';
     applyRoomShape(r, r.gx, r.gy, narrowShape);
+  }
+
+  // ==================== SEVEN DEADLY SINS MINI-BOSS ROOM! ====================
+  const sinCandidates = gameRng.shuffle(combatRooms.filter((r) => r.shape === '1x1'));
+  if (sinCandidates.length >= 2 && gameRng.next() < 0.55) {
+    const sinRoom = sinCandidates[0];
+    const sinPick = gameRng.pick<SinKind>(['wrath', 'greed', 'sloth', 'pride', 'envy', 'gluttony', 'lust']);
+    sinRoom.kind = 'miniboss';
+    sinRoom.sinKind = sinPick;
+    sinRoom.name = `Sin Chamber — ${sinPick.toUpperCase()}`;
+    const cIdx = combatRooms.indexOf(sinRoom);
+    if (cIdx >= 0) combatRooms.splice(cIdx, 1);
+  }
+
+  // ==================== AUTHENTIC BINDING OF ISAAC DEAD-END SPECIAL ROOMS! ====================
+  const attachDeadEndSpecialRoom = (kind: RoomKind, name: string, allowStartHost = true): FloorRoom | null => {
+    const hostPool = gameRng.shuffle(
+      Array.from(new Set(rooms.values())).filter(
+        (r) => (r.kind === 'combat' || (allowStartHost && r.kind === 'start')) && r.shape !== 'narrow_h' && r.shape !== 'narrow_v'
+      )
+    );
+    for (const host of hostPool) {
+      for (const cell of gameRng.shuffle([...host.occupiedCells])) {
+        for (const [dx, dy, dirToSpec, dirBack] of gameRng.shuffle(dirs)) {
+          const nx = cell.gx + dx;
+          const ny = cell.gy + dy;
+          if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
+          if (rooms.has(keyOf(nx, ny))) continue;
+          let adjCount = 0;
+          for (const [ox, oy] of dirs) {
+            if (rooms.has(keyOf(nx + ox, ny + oy))) adjCount++;
+          }
+          if (adjCount !== 1) continue;
+          const spRoom = createEmptyRoom(nx, ny, kind, name, '1x1');
+          spRoom.doors[dirBack] = true;
+          host.doors[dirToSpec] = true;
+          rooms.set(keyOf(nx, ny), spRoom);
+          return spRoom;
+        }
+      }
+    }
+    return null;
+  };
+
+  const specialSpecs: { kind: RoomKind; name: string }[] = [];
+  const isEvenFloor = floor.floorNumber % 2 === 0;
+  if (isEvenFloor && gameRng.next() < 0.72) {
+    specialSpecs.push({ kind: 'arcade', name: 'Goblin Coin Arcade' });
+  }
+  const challengeSpec = isEvenFloor
+    ? { kind: 'boss_challenge' as RoomKind, name: 'Boss Challenge Arena' }
+    : { kind: 'challenge' as RoomKind, name: 'Combat Challenge Arena' };
+
+  const rotatingIsaacPool: { kind: RoomKind; name: string }[] = gameRng.shuffle([
+    { kind: 'cursed', name: 'Curse Room' },
+    { kind: 'sacrifice', name: 'Sacrifice Altar' },
+    challengeSpec,
+    { kind: 'library', name: 'Dalaran Arcane Library' },
+    { kind: 'vault', name: 'Ironforge Treasure Vault' },
+    { kind: 'bedroom', name: 'Innkeeper Bedroom' },
+    { kind: 'dice', name: 'Fateweaver Dice Room' },
+    { kind: 'event', name: 'Azeroth Encounter' },
+    ...(!isEvenFloor ? [{ kind: 'arcade' as RoomKind, name: 'Goblin Coin Arcade' }] : []),
+  ]);
+
+  const targetSpecials = floor.floorNumber === 1 ? 3 : 4;
+  for (const cand of rotatingIsaacPool) {
+    if (specialSpecs.length >= targetSpecials) break;
+    if (specialSpecs.some((s) => s.kind === cand.kind)) continue;
+    specialSpecs.push(cand);
+  }
+
+  for (const sp of specialSpecs) {
+    attachDeadEndSpecialRoom(sp.kind, sp.name, true);
   }
 
   // Populate every unique room with shape-appropriate blueprints, obstacles, props & squads!
@@ -976,46 +1093,131 @@ export function generateProceduralFloor(
     });
   }
 
-  // Place 1 Bombable Secret Room adjacent to a non-boss 1x1 room behind a Cracked Stone Wall!
-  const hostPool = gameRng.shuffle(
-    Array.from(new Set(rooms.values())).filter((r) => (r.kind === 'combat' || r.kind === 'start') && r.shape === '1x1')
-  );
-  let placedSecret = false;
-  for (const host of hostPool) {
-    if (placedSecret) break;
-    for (const [dx, dy, dirToSecret, dirBack] of gameRng.shuffle(dirs)) {
-      const sx = host.gx + dx;
-      const sy = host.gy + dy;
-      if (sx < 0 || sx >= GRID_SIZE || sy < 0 || sy >= GRID_SIZE) continue;
+  // ==================== AUTHENTIC ISAAC SECRET ROOM (PREFERS 2-4 ADJACENT ROOMS!) ====================
+  const secretSpotCandidates: { sx: number; sy: number; adjHosts: { host: FloorRoom; dirToSecret: Dir; dirBack: Dir }[] }[] = [];
+  for (let sy = 0; sy < GRID_SIZE; sy++) {
+    for (let sx = 0; sx < GRID_SIZE; sx++) {
       if (rooms.has(keyOf(sx, sy))) continue;
-
-      const secretRelic = rollRelic(usedRelicIds, runConfig.classId, specId, true, 'secret', poolOpts);
-      usedRelicIds.add(secretRelic.id);
-      const secretCoin1 = rollIsaacCoin();
-      const secretCoin2 = rollIsaacCoin();
-      const secretCoin3 = rollIsaacCoin();
-      const secretRoom = createEmptyRoom(sx, sy, 'secret', 'Hidden Treasure Cache', '1x1');
-      secretRoom.templateLabel = 'SECRET ROOM';
-      secretRoom.visited = false;
-      secretRoom.known = false;
-      secretRoom.cleared = true;
-      secretRoom.props = [
-        { id: nextGenId(), x: 240, y: 185, radius: 16, hp: 5, kind: 'crate', hitFlash: 0 },
-        { id: nextGenId(), x: 720, y: 185, radius: 16, hp: 5, kind: 'crate', hitFlash: 0 },
-      ];
-      secretRoom.pickups = [
-        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 - 14, kind: 'relic', relic: secretRelic, bobPhase: 0 },
-        { id: nextGenId(), x: STAGE_W / 2 - 125, y: STAGE_H / 2 + 24, kind: 'gold', value: secretCoin1.value, coinKind: secretCoin1.coinKind, bobPhase: 0.4 },
-        { id: nextGenId(), x: STAGE_W / 2 - 90, y: STAGE_H / 2 + 44, kind: 'gold', value: secretCoin2.value, coinKind: secretCoin2.coinKind, bobPhase: 1.0 },
-        { id: nextGenId(), x: STAGE_W / 2 + 95, y: STAGE_H / 2 + 44, kind: 'gold', value: secretCoin3.value, coinKind: secretCoin3.coinKind, bobPhase: 1.6 },
-        { id: nextGenId(), x: STAGE_W / 2 + 125, y: STAGE_H / 2 + 20, kind: 'bomb', value: 1, bobPhase: 2.1 },
-      ];
-      secretRoom.doors[dirBack] = true;
-      host.secretWalls[dirToSecret] = true;
-      rooms.set(keyOf(sx, sy), secretRoom);
-      placedSecret = true;
-      break;
+      let touchesBoss = false;
+      const adjHosts: { host: FloorRoom; dirToSecret: Dir; dirBack: Dir }[] = [];
+      for (const [dx, dy, dirFromSecret, dirFromHost] of dirs) {
+        const nb = rooms.get(keyOf(sx + dx, sy + dy));
+        if (!nb) continue;
+        if (nb.kind === 'boss') {
+          touchesBoss = true;
+          break;
+        }
+        if (nb.shape === '1x1' && (nb.kind === 'combat' || nb.kind === 'start' || nb.kind === 'shop' || nb.kind === 'treasure')) {
+          adjHosts.push({ host: nb, dirToSecret: dirFromHost, dirBack: dirFromSecret });
+        }
+      }
+      if (!touchesBoss && adjHosts.length >= 1) {
+        secretSpotCandidates.push({ sx, sy, adjHosts });
+      }
     }
+  }
+  secretSpotCandidates.sort((a, b) => b.adjHosts.length - a.adjHosts.length);
+  const topTier = secretSpotCandidates.filter((c) => c.adjHosts.length === secretSpotCandidates[0]?.adjHosts.length);
+  if (topTier.length > 0) {
+    const chosen = gameRng.pick(topTier);
+    const secretRelic = rollRelic(usedRelicIds, runConfig.classId, specId, true, 'secret', poolOpts);
+    usedRelicIds.add(secretRelic.id);
+    const secretCoin1 = rollIsaacCoin();
+    const secretCoin2 = rollIsaacCoin();
+    const secretCoin3 = rollIsaacCoin();
+    const secretRoom = createEmptyRoom(chosen.sx, chosen.sy, 'secret', 'Hidden Secret Room', '1x1');
+    secretRoom.templateLabel = 'SECRET ROOM';
+    secretRoom.visited = false;
+    secretRoom.known = false;
+    secretRoom.cleared = true;
+    secretRoom.props = [
+      { id: nextGenId(), x: 240, y: 185, radius: 16, hp: 5, kind: 'urn', hitFlash: 0 },
+      { id: nextGenId(), x: 720, y: 185, radius: 16, hp: 5, kind: 'urn', hitFlash: 0 },
+    ];
+    secretRoom.pickups = [
+      { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 - 14, kind: 'relic', relic: secretRelic, bobPhase: 0 },
+      { id: nextGenId(), x: STAGE_W / 2 - 125, y: STAGE_H / 2 + 24, kind: 'gold', value: secretCoin1.value, coinKind: secretCoin1.coinKind, bobPhase: 0.4 },
+      { id: nextGenId(), x: STAGE_W / 2 - 90, y: STAGE_H / 2 + 44, kind: 'gold', value: secretCoin2.value, coinKind: secretCoin2.coinKind, bobPhase: 1.0 },
+      { id: nextGenId(), x: STAGE_W / 2 + 95, y: STAGE_H / 2 + 44, kind: 'gold', value: secretCoin3.value, coinKind: secretCoin3.coinKind, bobPhase: 1.6 },
+      { id: nextGenId(), x: STAGE_W / 2 + 125, y: STAGE_H / 2 + 20, kind: 'bomb', value: 1, bobPhase: 2.1 },
+    ];
+    for (const ah of chosen.adjHosts) {
+      secretRoom.doors[ah.dirBack] = true;
+      ah.host.secretWalls[ah.dirToSecret] = true;
+    }
+    rooms.set(keyOf(chosen.sx, chosen.sy), secretRoom);
+  }
+
+  // ==================== AUTHENTIC ISAAC SUPER SECRET ROOM (DEAD END TOUCHING ONLY 1 COMBAT ROOM!) ====================
+  const superSecretCandidates: { sx: number; sy: number; host: FloorRoom; dirToSecret: Dir; dirBack: Dir; dist: number }[] = [];
+  for (let sy = 0; sy < GRID_SIZE; sy++) {
+    for (let sx = 0; sx < GRID_SIZE; sx++) {
+      if (rooms.has(keyOf(sx, sy))) continue;
+      let totalNeighbors = 0;
+      let soleHost: { host: FloorRoom; dirToSecret: Dir; dirBack: Dir } | null = null;
+      for (const [dx, dy, dirFromSecret, dirFromHost] of dirs) {
+        const nb = rooms.get(keyOf(sx + dx, sy + dy));
+        if (!nb) continue;
+        totalNeighbors++;
+        if (nb.kind === 'combat' && nb.shape === '1x1') {
+          soleHost = { host: nb, dirToSecret: dirFromHost, dirBack: dirFromSecret };
+        }
+      }
+      if (totalNeighbors === 1 && soleHost) {
+        const dist = Math.abs(sx - START_GX) + Math.abs(sy - START_GY);
+        superSecretCandidates.push({ sx, sy, ...soleHost, dist });
+      }
+    }
+  }
+  superSecretCandidates.sort((a, b) => b.dist - a.dist);
+  if (superSecretCandidates.length > 0) {
+    const pick = superSecretCandidates[0];
+    const theme = gameRng.pick<'hearts' | 'dark' | 'vault' | 'alchemy'>(['hearts', 'dark', 'vault', 'alchemy']);
+    const ssRoom = createEmptyRoom(pick.sx, pick.sy, 'super_secret', 'Super Secret Sanctuary', '1x1');
+    ssRoom.superSecretTheme = theme;
+    ssRoom.visited = false;
+    ssRoom.known = false;
+    ssRoom.cleared = true;
+    if (theme === 'hearts') {
+      ssRoom.templateLabel = 'SUPER SECRET · CRIMSON FOUNTAIN';
+      ssRoom.pickups = [
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2, kind: 'soul_heart', value: 2, bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 - 70, y: STAGE_H / 2, kind: 'heart', value: 2, bobPhase: 0.6 },
+        { id: nextGenId(), x: STAGE_W / 2 + 70, y: STAGE_H / 2, kind: 'heart', value: 2, bobPhase: 1.2 },
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 - 64, kind: 'heart', value: 4, bobPhase: 1.8 },
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 + 64, kind: 'soul_heart', value: 2, bobPhase: 2.4 },
+      ];
+    } else if (theme === 'dark') {
+      ssRoom.templateLabel = 'SUPER SECRET · SHADOW SANCTUM';
+      ssRoom.pickups = [
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2, kind: 'soul_heart', value: 2, isDarkHeart: true, bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 - 90, y: STAGE_H / 2, kind: 'red_chest', bobPhase: 0.7 },
+        { id: nextGenId(), x: STAGE_W / 2 + 90, y: STAGE_H / 2, kind: 'red_chest', bobPhase: 1.4 },
+      ];
+      ssRoom.props = [
+        { id: nextGenId(), x: 240, y: 175, radius: 15, hp: 999, maxHp: 999, kind: 'fire_purple', hitFlash: 0, fireTimer: 2 },
+        { id: nextGenId(), x: 720, y: 175, radius: 15, hp: 999, maxHp: 999, kind: 'fire_purple', hitFlash: 0, fireTimer: 2 },
+      ];
+    } else if (theme === 'vault') {
+      ssRoom.templateLabel = 'SUPER SECRET · GOLDEN CACHE';
+      ssRoom.pickups = [
+        { id: nextGenId(), x: STAGE_W / 2 - 75, y: STAGE_H / 2, kind: 'gold_chest', bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 + 75, y: STAGE_H / 2, kind: 'gold_chest', bobPhase: 0.8 },
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 - 58, kind: 'gold', value: 5, coinKind: 'nickel', bobPhase: 1.4 },
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 + 58, kind: 'bomb', value: 2, bobPhase: 2.0 },
+      ];
+    } else {
+      ssRoom.templateLabel = 'SUPER SECRET · ALCHEMY SHRINE';
+      ssRoom.pickups = [
+        { id: nextGenId(), x: STAGE_W / 2 - 80, y: STAGE_H / 2, kind: 'consumable', consumable: rollConsumable(), bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 + 80, y: STAGE_H / 2, kind: 'consumable', consumable: rollConsumable(), bobPhase: 0.9 },
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 - 48, kind: 'reroll', value: 1, bobPhase: 1.5 },
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 + 52, kind: 'battery', value: 1, bobPhase: 2.1 },
+      ];
+    }
+    ssRoom.doors[pick.dirBack] = true;
+    pick.host.secretWalls[pick.dirToSecret] = true;
+    rooms.set(keyOf(pick.sx, pick.sy), ssRoom);
   }
 
   // Optional Ulduar Celestial Observatory (Isaac Planetarium: base 5% on Floor II+ + 20% per skipped Relic Vault!)
@@ -1056,7 +1258,7 @@ export function generateProceduralFloor(
 
   for (const [ox, oy] of dirs) {
     const r = rooms.get(keyOf(START_GX + ox, START_GY + oy));
-    if (r && r.kind !== 'secret') r.known = true;
+    if (r && r.kind !== 'secret' && r.kind !== 'super_secret') r.known = true;
   }
 
   return { rooms, floorEvent, spawnedObservatory };
@@ -1586,22 +1788,241 @@ function populateProceduralRoom(
     return;
   }
 
+  // ==================== AUTHENTIC BINDING OF ISAAC SPECIAL ROOMS ====================
   if (room.kind === 'cursed') {
-    room.templateLabel = 'ELITE BOUNTY';
-    room.solids = [
-      { x: 280, y: 180, w: 42, h: 42, kind: 'pillar' },
-      { x: 638, y: 318, w: 42, h: 42, kind: 'pillar' },
-    ];
-    room.props.push({ id: nextGenId(), x: 480, y: 270, radius: 16, hp: 5, kind: 'keg', hitFlash: 0 });
-    const champTpl = gameRng.pick(floor.enemyPool);
-    const guardTpl = gameRng.pick(floor.enemyPool);
-    const thirdTpl = gameRng.pick(floor.enemyPool);
-    room.enemies.push(
-      createEnemyFromTemplate(champTpl, 480, 170, true, mult.enemyHp * 1.35, mult.enemySpeed),
-      createEnemyFromTemplate(thirdTpl, 480, 370, true, mult.enemyHp * 1.2, mult.enemySpeed),
-      createEnemyFromTemplate(guardTpl, 250, 355, false, mult.enemyHp * 1.15, mult.enemySpeed),
-      createEnemyFromTemplate(guardTpl, 710, 185, false, mult.enemyHp * 1.15, mult.enemySpeed)
+    room.templateLabel = 'CURSE ROOM · SPIKED ENTRY';
+    room.cleared = true;
+    room.props.push(
+      { id: nextGenId(), x: 205, y: 168, radius: 15, hp: 4, maxHp: 4, kind: 'fire_red', hitFlash: 0, fireTimer: 2.0 },
+      { id: nextGenId(), x: 755, y: 168, radius: 15, hp: 4, maxHp: 4, kind: 'fire_red', hitFlash: 0, fireTimer: 2.4 },
+      { id: nextGenId(), x: 205, y: 372, radius: 15, hp: 4, maxHp: 4, kind: 'fire_red', hitFlash: 0, fireTimer: 2.2 },
+      { id: nextGenId(), x: 755, y: 372, radius: 15, hp: 4, maxHp: 4, kind: 'fire_red', hitFlash: 0, fireTimer: 2.6 }
     );
+    const variant = gameRng.next();
+    if (variant < 0.5) {
+      const curseRelic = rollRelic(usedRelicIds, classId, specId, true, 'curse', { ...poolOpts, roomPool: 'curse' });
+      usedRelicIds.add(curseRelic.id);
+      room.pickups.push(
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2, kind: 'relic', relic: curseRelic, bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 - 110, y: STAGE_H / 2 + 12, kind: 'red_chest', bobPhase: 0.7 },
+        { id: nextGenId(), x: STAGE_W / 2 + 110, y: STAGE_H / 2 + 12, kind: 'red_chest', bobPhase: 1.4 }
+      );
+    } else {
+      room.pickups.push(
+        { id: nextGenId(), x: STAGE_W / 2 - 90, y: STAGE_H / 2, kind: 'red_chest', bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 + 90, y: STAGE_H / 2, kind: 'red_chest', bobPhase: 0.9 },
+        { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 - 58, kind: 'soul_heart', value: 2, isDarkHeart: true, bobPhase: 1.6 }
+      );
+    }
+    return;
+  }
+
+  if (room.kind === 'sacrifice') {
+    room.templateLabel = 'SACRIFICE ROOM · STEP ON SPIKES FOR BLESSINGS';
+    room.cleared = true;
+    room.sacrificeCount = 0;
+    room.props.push(
+      { id: nextGenId(), x: 225, y: 175, radius: 15, hp: 4, maxHp: 4, kind: 'fire_normal', hitFlash: 0 },
+      { id: nextGenId(), x: 735, y: 175, radius: 15, hp: 4, maxHp: 4, kind: 'fire_normal', hitFlash: 0 },
+      { id: nextGenId(), x: 225, y: 365, radius: 15, hp: 4, maxHp: 4, kind: 'fire_normal', hitFlash: 0 },
+      { id: nextGenId(), x: 735, y: 365, radius: 15, hp: 4, maxHp: 4, kind: 'fire_normal', hitFlash: 0 }
+    );
+    return;
+  }
+
+  if (room.kind === 'challenge' || room.kind === 'boss_challenge') {
+    const isBossChal = room.kind === 'boss_challenge';
+    room.templateLabel = isBossChal ? 'BOSS CHALLENGE · ≤1 RED HEART TO ENTER' : 'CHALLENGE ROOM · FULL HP TO ENTER';
+    room.cleared = true;
+    room.challengeStarted = false;
+    room.challengeWave = 0;
+    room.challengeTotalWaves = isBossChal ? 2 : 3;
+    room.solids = [
+      { x: 265, y: 185, w: 42, h: 42, kind: 'pillar' },
+      { x: 653, y: 185, w: 42, h: 42, kind: 'pillar' },
+      { x: 265, y: 315, w: 42, h: 42, kind: 'pillar' },
+      { x: 653, y: 315, w: 42, h: 42, kind: 'pillar' },
+    ];
+    const baitRelic = rollRelic(
+      usedRelicIds,
+      classId,
+      specId,
+      isBossChal,
+      isBossChal ? 'boss' : undefined,
+      { ...poolOpts, roomPool: isBossChal ? 'boss' : 'treasure' }
+    );
+    usedRelicIds.add(baitRelic.id);
+    room.pickups.push({
+      id: nextGenId(),
+      x: STAGE_W / 2,
+      y: STAGE_H / 2,
+      kind: 'challenge_reward',
+      relic: baitRelic,
+      bobPhase: 0,
+    });
+    return;
+  }
+
+  if (room.kind === 'arcade') {
+    room.templateLabel = 'ARCADE · SLOT MACHINE · BLOOD DONATION · SHELL GAME';
+    room.cleared = true;
+    room.arcadeLocked = true;
+    room.pickups.push(
+      { id: nextGenId(), x: STAGE_W / 2 - 170, y: STAGE_H / 2 + 8, kind: 'slot_machine', cost: 1, usesLeft: 10, bobPhase: 0 },
+      { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 + 8, kind: 'blood_altar', usesLeft: 5, bobPhase: 0.8 },
+      { id: nextGenId(), x: STAGE_W / 2 + 170, y: STAGE_H / 2 + 8, kind: 'shell_beggar', cost: 2, usesLeft: 6, bobPhase: 1.6 }
+    );
+    return;
+  }
+
+  if (room.kind === 'library') {
+    room.templateLabel = 'ARCANE LIBRARY · BOOKWORM TOMES';
+    room.cleared = true;
+    const bookCount = gameRng.next() < 0.45 ? 3 : 2;
+    const xs = bookCount === 3 ? [STAGE_W / 2 - 120, STAGE_W / 2, STAGE_W / 2 + 120] : [STAGE_W / 2 - 76, STAGE_W / 2 + 76];
+    for (let b = 0; b < bookCount; b++) {
+      const bookRelic = rollRelic(usedRelicIds, classId, specId, false, 'library', { ...poolOpts, roomPool: 'library' });
+      usedRelicIds.add(bookRelic.id);
+      room.pickups.push({
+        id: nextGenId(),
+        x: xs[b],
+        y: STAGE_H / 2 + 6,
+        kind: 'relic',
+        relic: bookRelic,
+        bobPhase: b * 0.8,
+      });
+    }
+    return;
+  }
+
+  if (room.kind === 'vault') {
+    room.templateLabel = 'IRON VAULT · TREASURE & CHESTS';
+    room.cleared = true;
+    room.solids = [
+      { x: 255, y: 175, w: 42, h: 42, kind: 'metal' },
+      { x: 663, y: 175, w: 42, h: 42, kind: 'metal' },
+      { x: 255, y: 325, w: 42, h: 42, kind: 'metal' },
+      { x: 663, y: 325, w: 42, h: 42, kind: 'metal' },
+    ];
+    const vaultRelic = rollRelic(usedRelicIds, classId, specId, false, undefined, { ...poolOpts, roomPool: 'treasure' });
+    usedRelicIds.add(vaultRelic.id);
+    const vc1 = rollIsaacCoin();
+    const vc2 = rollIsaacCoin();
+    room.pickups.push(
+      { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 - 36, kind: 'relic', relic: vaultRelic, bobPhase: 0 },
+      { id: nextGenId(), x: STAGE_W / 2 - 105, y: STAGE_H / 2 + 32, kind: 'gold_chest', bobPhase: 0.5 },
+      { id: nextGenId(), x: STAGE_W / 2 + 105, y: STAGE_H / 2 + 32, kind: 'gold_chest', bobPhase: 1.1 },
+      { id: nextGenId(), x: STAGE_W / 2, y: STAGE_H / 2 + 54, kind: 'locked_chest', bobPhase: 1.7 },
+      { id: nextGenId(), x: STAGE_W / 2 - 52, y: STAGE_H / 2 - 36, kind: 'gold', value: vc1.value, coinKind: vc1.coinKind, bobPhase: 0.3 },
+      { id: nextGenId(), x: STAGE_W / 2 + 52, y: STAGE_H / 2 - 36, kind: 'gold', value: vc2.value, coinKind: vc2.coinKind, bobPhase: 0.9 }
+    );
+    return;
+  }
+
+  if (room.kind === 'bedroom') {
+    const isClean = gameRng.next() < 0.65;
+    room.bedroomClean = isClean;
+    room.bedroomBoarded = true;
+    room.bedroomRugBombed = false;
+    room.cleared = true;
+    room.name = isClean ? 'Clean Innkeeper Bedroom' : 'Dusty Crypt Bedroom';
+    room.templateLabel = isClean ? 'CLEAN BEDROOM · SLEEP FOR FULL HP · BOMB RUG!' : 'DIRTY BEDROOM · CHEST & BOMBABLE RUG!';
+    room.props.push(
+      { id: nextGenId(), x: 200, y: 170, radius: 16, hp: 5, kind: isClean ? 'crate' : 'plague_crate', hitFlash: 0 },
+      { id: nextGenId(), x: 760, y: 170, radius: 16, hp: 5, kind: isClean ? 'crate' : 'plague_crate', hitFlash: 0 }
+    );
+    if (isClean) {
+      room.pickups.push(
+        { id: nextGenId(), x: STAGE_W / 2, y: 172, kind: 'bedroom_bed', usesLeft: 1, bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 - 135, y: STAGE_H / 2 + 45, kind: 'gold_chest', bobPhase: 0.6 }
+      );
+    } else {
+      room.pickups.push(
+        { id: nextGenId(), x: STAGE_W / 2 - 110, y: 185, kind: 'locked_chest', bobPhase: 0 },
+        { id: nextGenId(), x: STAGE_W / 2 + 110, y: 185, kind: 'red_chest', bobPhase: 0.7 }
+      );
+      room.webs.push(
+        { x: 245, y: 355, radius: 34, intact: true },
+        { x: 715, y: 355, radius: 34, intact: true }
+      );
+    }
+    return;
+  }
+
+  if (room.kind === 'dice') {
+    const pip = (1 + gameRng.int(0, 5)) as 1 | 2 | 3 | 4 | 5 | 6;
+    room.diceNumber = pip;
+    room.diceUsed = false;
+    room.cleared = true;
+    const pipLabels: Record<number, string> = {
+      1: '1-PIP · REROLL YOUR BUILD (D4)',
+      2: '2-PIP · REROLL ROOM PICKUPS (D20)',
+      3: '3-PIP · REROLL FLOOR PICKUPS',
+      4: '4-PIP · REROLL FLOOR PEDESTALS (D6)',
+      5: '5-PIP · RESTART FLOOR (FORGET ME NOW)',
+      6: '6-PIP · REROLL EVERYTHING (D100)',
+    };
+    room.name = `Dice Room (${pip}-Pip)`;
+    room.templateLabel = `DICE ROOM · ${pipLabels[pip]}`;
+    room.pickups.push({
+      id: nextGenId(),
+      x: STAGE_W / 2,
+      y: STAGE_H / 2,
+      kind: 'dice_floor',
+      value: pip,
+      usesLeft: 1,
+      bobPhase: 0,
+    });
+    if (pip === 2 || pip === 3) {
+      room.pickups.push(
+        { id: nextGenId(), x: STAGE_W / 2 - 140, y: STAGE_H / 2 - 55, kind: 'gold', value: 1, coinKind: 'penny', bobPhase: 0.2 },
+        { id: nextGenId(), x: STAGE_W / 2 + 140, y: STAGE_H / 2 - 55, kind: 'heart', value: 2, bobPhase: 0.6 },
+        { id: nextGenId(), x: STAGE_W / 2 - 140, y: STAGE_H / 2 + 55, kind: 'bomb', value: 1, bobPhase: 1.0 },
+        { id: nextGenId(), x: STAGE_W / 2 + 140, y: STAGE_H / 2 + 55, kind: 'gold', value: 1, coinKind: 'penny', bobPhase: 1.4 }
+      );
+    }
+    return;
+  }
+
+  if (room.kind === 'miniboss') {
+    const sin = room.sinKind ?? 'wrath';
+    room.cleared = false;
+    room.templateLabel = `MINI-BOSS · DEADLY SIN: ${sin.toUpperCase()}`;
+    const sinConfig: Record<SinKind, { title: string; sprite: EnemySpriteKind; behavior: EnemyAbilityBehavior; hpMult: number; speed: number; color: string }> = {
+      wrath: { title: 'WRATH (SIN OF BOMBS)', sprite: 'dm_goblin', behavior: 'bomber', hpMult: 1.15, speed: 96, color: '#f97316' },
+      greed: { title: 'GREED (SIN OF AVARICE)', sprite: 'treasure_goblin', behavior: 'sniper_laser', hpMult: 1.25, speed: 92, color: '#facc15' },
+      sloth: { title: 'SLOTH (SIN OF PLAGUE)', sprite: 'sc_golem', behavior: 'plague_bomber', hpMult: 1.3, speed: 74, color: '#84cc16' },
+      pride: { title: 'PRIDE (SIN OF ARROGANCE)', sprite: 'nx_lich', behavior: 'orbital_laser', hpMult: 1.25, speed: 88, color: '#e2e8f0' },
+      envy: { title: 'ENVY (SIN OF DIVISION)', sprite: 'st_ooze', behavior: 'splitter', hpMult: 1.15, speed: 94, color: '#38bdf8' },
+      gluttony: { title: 'GLUTTONY (SIN OF BLOOD)', sprite: 'str_abom', behavior: 'flame_breath', hpMult: 1.45, speed: 76, color: '#ef4444' },
+      lust: { title: 'LUST (SIN OF FURY)', sprite: 'sfk_worgen', behavior: 'pack_dash', hpMult: 1.2, speed: 118, color: '#f472b6' },
+    };
+    const cfg = sinConfig[sin];
+    const baseSinHp = Math.round((85 + Math.pow(floor.floorNumber, 1.62) * 58) * cfg.hpMult * mult.enemyHp);
+    const sinEnemy = createEnemyFromTemplate(
+      {
+        name: cfg.title,
+        sprite: cfg.sprite,
+        behavior: cfg.behavior,
+        hp: baseSinHp,
+        speed: cfg.speed,
+        boltColor: cfg.color,
+      },
+      STAGE_W / 2,
+      STAGE_H / 2,
+      false,
+      1,
+      mult.enemySpeed
+    );
+    sinEnemy.isRare = true;
+    sinEnemy.rareSubtitle = `Seven Deadly Sins · ${sin.toUpperCase()}`;
+    sinEnemy.sinKind = sin;
+    sinEnemy.radius = 24;
+    room.enemies.push(sinEnemy);
+    room.solids = [
+      { x: 265, y: 185, w: 42, h: 42, kind: 'rock', destructible: true },
+      { x: 653, y: 315, w: 42, h: 42, kind: 'rock', destructible: true },
+    ];
     return;
   }
 
