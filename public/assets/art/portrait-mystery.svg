@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" shape-rendering="crispEdges">
+  <rect width="48" height="48" fill="#07080d"/>
+  <rect x="3" y="3" width="42" height="42" fill="#0d0f18"/>
+  <!-- Faint shrouded hooded silhouette -->
+  <rect x="17" y="8" width="14" height="4" fill="#141724"/>
+  <rect x="14" y="12" width="20" height="13" fill="#11131f"/>
+  <rect x="9" y="25" width="30" height="20" fill="#10121c"/>
+  <rect x="6" y="31" width="36" height="17" fill="#0c0e17"/>
+  <!-- Subtle crimson-violet aura specks -->
+  <rect x="9" y="13" width="2" height="2" fill="#52162d"/>
+  <rect x="37" y="11" width="2" height="2" fill="#4c1d95"/>
+  <rect x="39" y="26" width="2" height="2" fill="#52162d"/>
+  <!-- Crisp pixel-art "???" / Question Emblem -->
+  <rect x="19" y="13" width="10" height="3" fill="#e11d48"/>
+  <rect x="17" y="16" width="3" height="3" fill="#e11d48"/>
+  <rect x="28" y="16" width="3" height="5" fill="#e11d48"/>
+  <rect x="25" y="21" width="4" height="3" fill="#e11d48"/>
+  <rect x="22" y="24" width="4" height="4" fill="#e11d48"/>
+  <rect x="22" y="31" width="4" height="4" fill="#fb7185"/>
+  <!-- Highlight pixels -->
+  <rect x="20" y="14" width="7" height="1" fill="#fda4af"/>
+  <rect x="29" y="17" width="1" height="3" fill="#fda4af"/>
+  <rect x="23" y="32" width="2" height="2" fill="#ffe4e6"/>
+</svg>

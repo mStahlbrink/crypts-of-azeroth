@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" shape-rendering="crispEdges">
+  <!-- Scholomance arcane-necrotic hall backdrop -->
+  <rect width="48" height="48" fill="#0d0716"/>
+  <rect x="2" y="2" width="44" height="44" fill="#190d29"/>
+  <rect x="10" y="5" width="28" height="24" fill="#3b0764" opacity="0.6"/>
+  <!-- Floating necrotic runes -->
+  <rect x="6" y="9" width="2" height="2" fill="#c084fc"/>
+  <rect x="40" y="10" width="2" height="2" fill="#4ade80"/>
+  <rect x="7" y="23" width="2" height="2" fill="#a855f7"/>
+  <rect x="39" y="24" width="2" height="2" fill="#c084fc"/>
+  <!-- Tall spiked Darkmaster Hood & Bone Crown -->
+  <rect x="18" y="4" width="12" height="4" fill="#2e1065"/>
+  <rect x="14" y="8" width="20" height="5" fill="#4c1d95"/>
+  <rect x="12" y="13" width="24" height="12" fill="#2e1065"/>
+  <!-- Bone spikes on hood crown -->
+  <rect x="16" y="6" width="2" height="4" fill="#e2e8f0"/>
+  <rect x="23" y="3" width="2" height="5" fill="#f8fafc"/>
+  <rect x="30" y="6" width="2" height="4" fill="#e2e8f0"/>
+  <!-- Shadowed skeletal-pale necromancer face -->
+  <rect x="17" y="13" width="14" height="12" fill="#0f0719"/>
+  <rect x="18" y="14" width="12" height="9" fill="#cbd5e1"/>
+  <rect x="19" y="21" width="10" height="3" fill="#94a3b8"/>
+  <!-- Blazing purple-violet necrotic eyes -->
+  <rect x="19" y="16" width="3" height="2" fill="#a855f7"/>
+  <rect x="20" y="16" width="1" height="1" fill="#ffffff"/>
+  <rect x="26" y="16" width="3" height="2" fill="#a855f7"/>
+  <rect x="27" y="16" width="1" height="1" fill="#ffffff"/>
+  <!-- Gaunt grimace -->
+  <rect x="21" y="21" width="6" height="2" fill="#1e1b2e"/>
+  <!-- Skull-adorned Necromancer Pauldrons -->
+  <rect x="5" y="26" width="11" height="10" fill="#3b0764"/>
+  <rect x="7" y="27" width="7" height="7" fill="#e2e8f0"/>
+  <rect x="8" y="29" width="2" height="2" fill="#1e1b2e"/>
+  <rect x="11" y="29" width="2" height="2" fill="#1e1b2e"/>
+  <rect x="32" y="26" width="11" height="10" fill="#3b0764"/>
+  <rect x="34" y="27" width="7" height="7" fill="#e2e8f0"/>
+  <rect x="35" y="29" width="2" height="2" fill="#1e1b2e"/>
+  <rect x="38" y="29" width="2" height="2" fill="#1e1b2e"/>
+  <!-- Dark Headmaster Robes & Plague-green Gem -->
+  <rect x="14" y="26" width="20" height="22" fill="#1e0b36"/>
+  <rect x="16" y="28" width="16" height="20" fill="#3b0764"/>
+  <rect x="16" y="28" width="2" height="20" fill="#c084fc"/>
+  <rect x="30" y="28" width="2" height="20" fill="#c084fc"/>
+  <rect x="21" y="32" width="6" height="6" fill="#14532d"/>
+  <rect x="22" y="33" width="4" height="4" fill="#4ade80"/>
+  <rect x="6" y="36" width="8" height="12" fill="#1e0b36"/>
+  <rect x="34" y="36" width="8" height="12" fill="#1e0b36"/>
+</svg>

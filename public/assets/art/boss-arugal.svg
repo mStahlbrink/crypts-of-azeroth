@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" shape-rendering="crispEdges">
+  <!-- Shadowfang moonlit crypt backdrop -->
+  <rect width="48" height="48" fill="#080c14"/>
+  <rect x="2" y="2" width="44" height="44" fill="#0f1726"/>
+  <!-- Eerie full moon behind Arugal -->
+  <rect x="13" y="4" width="22" height="20" fill="#164e63"/>
+  <rect x="16" y="6" width="16" height="16" fill="#0e7490"/>
+  <rect x="18" y="8" width="12" height="12" fill="#22d3ee" opacity="0.35"/>
+  <!-- Floating shadowfang curse wisps -->
+  <rect x="6" y="10" width="2" height="2" fill="#5eead4"/>
+  <rect x="40" y="12" width="2" height="2" fill="#5eead4"/>
+  <rect x="8" y="26" width="2" height="2" fill="#a855f7"/>
+  <rect x="38" y="24" width="2" height="2" fill="#2dd4bf"/>
+  <!-- Tall dark silver-trimmed wizard hood -->
+  <rect x="19" y="5" width="10" height="3" fill="#1e1b33"/>
+  <rect x="15" y="8" width="18" height="4" fill="#2b2447"/>
+  <rect x="13" y="12" width="22" height="12" fill="#221c38"/>
+  <rect x="15" y="10" width="2" height="12" fill="#5eead4"/>
+  <rect x="31" y="10" width="2" height="12" fill="#5eead4"/>
+  <!-- Shadowed pale face & glowing feral curse eyes -->
+  <rect x="17" y="13" width="14" height="11" fill="#14111f"/>
+  <rect x="18" y="15" width="12" height="7" fill="#312e45"/>
+  <rect x="19" y="17" width="3" height="2" fill="#5eead4"/>
+  <rect x="20" y="17" width="1" height="1" fill="#ffffff"/>
+  <rect x="26" y="17" width="3" height="2" fill="#5eead4"/>
+  <rect x="27" y="17" width="1" height="1" fill="#ffffff"/>
+  <!-- Wild silver-grey pointed archmage beard -->
+  <rect x="18" y="22" width="12" height="4" fill="#94a3b8"/>
+  <rect x="19" y="26" width="10" height="4" fill="#cbd5e1"/>
+  <rect x="21" y="30" width="6" height="4" fill="#94a3b8"/>
+  <rect x="23" y="34" width="2" height="3" fill="#64748b"/>
+  <!-- Feral wolf-skull shoulder mantles -->
+  <rect x="5" y="25" width="11" height="10" fill="#1e293b"/>
+  <rect x="6" y="26" width="9" height="7" fill="#475569"/>
+  <rect x="7" y="24" width="3" height="3" fill="#cbd5e1"/>
+  <rect x="11" y="25" width="2" height="2" fill="#5eead4"/>
+  <rect x="32" y="25" width="11" height="10" fill="#1e293b"/>
+  <rect x="33" y="26" width="9" height="7" fill="#475569"/>
+  <rect x="38" y="24" width="3" height="3" fill="#cbd5e1"/>
+  <rect x="35" y="25" width="2" height="2" fill="#5eead4"/>
+  <!-- Dark archmage robes & glowing shadowfang clasp -->
+  <rect x="13" y="29" width="22" height="19" fill="#1b152e"/>
+  <rect x="15" y="31" width="18" height="17" fill="#2d224a"/>
+  <rect x="15" y="31" width="2" height="17" fill="#5eead4"/>
+  <rect x="31" y="31" width="2" height="17" fill="#5eead4"/>
+  <rect x="21" y="37" width="6" height="6" fill="#0f766e"/>
+  <rect x="22" y="38" width="4" height="4" fill="#5eead4"/>
+  <!-- Arms -->
+  <rect x="6" y="35" width="7" height="13" fill="#181229"/>
+  <rect x="35" y="35" width="7" height="13" fill="#181229"/>
+</svg>

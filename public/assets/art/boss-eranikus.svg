@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" shape-rendering="crispEdges">
+  <!-- Sunken Temple Emerald Nightmare backdrop -->
+  <rect width="48" height="48" fill="#04120e"/>
+  <rect x="2" y="2" width="44" height="44" fill="#062119"/>
+  <rect x="8" y="6" width="32" height="34" fill="#064e3b" opacity="0.55"/>
+  <!-- Spectral Emerald Dragon Wingtips -->
+  <rect x="3" y="12" width="8" height="20" fill="#047857"/>
+  <rect x="5" y="15" width="6" height="15" fill="#10b981"/>
+  <rect x="37" y="12" width="8" height="20" fill="#047857"/>
+  <rect x="37" y="15" width="6" height="15" fill="#10b981"/>
+  <!-- Swept-back curved draconic horns -->
+  <rect x="11" y="4" width="4" height="3" fill="#d1fae5"/>
+  <rect x="13" y="7" width="4" height="4" fill="#a7f3d0"/>
+  <rect x="15" y="11" width="4" height="3" fill="#6ee7b7"/>
+  <rect x="33" y="4" width="4" height="3" fill="#d1fae5"/>
+  <rect x="31" y="7" width="4" height="4" fill="#a7f3d0"/>
+  <rect x="29" y="11" width="4" height="3" fill="#6ee7b7"/>
+  <!-- Corrupted Emerald Dragon Head & Scales -->
+  <rect x="15" y="12" width="18" height="12" fill="#065f46"/>
+  <rect x="17" y="13" width="14" height="10" fill="#059669"/>
+  <rect x="19" y="11" width="10" height="4" fill="#10b981"/>
+  <!-- Blazing acid-green Nightmare eyes -->
+  <rect x="17" y="16" width="4" height="3" fill="#022c22"/>
+  <rect x="18" y="17" width="3" height="2" fill="#a3e635"/>
+  <rect x="19" y="17" width="1" height="1" fill="#ffffff"/>
+  <rect x="27" y="16" width="4" height="3" fill="#022c22"/>
+  <rect x="27" y="17" width="3" height="2" fill="#a3e635"/>
+  <rect x="28" y="17" width="1" height="1" fill="#ffffff"/>
+  <!-- Snout, jaws & glowing toxic fangs -->
+  <rect x="16" y="22" width="16" height="6" fill="#047857"/>
+  <rect x="18" y="23" width="12" height="3" fill="#10b981"/>
+  <rect x="17" y="27" width="14" height="5" fill="#022c22"/>
+  <rect x="18" y="27" width="2" height="3" fill="#ecfdf5"/>
+  <rect x="22" y="27" width="2" height="2" fill="#ecfdf5"/>
+  <rect x="26" y="27" width="2" height="2" fill="#ecfdf5"/>
+  <rect x="29" y="27" width="2" height="3" fill="#ecfdf5"/>
+  <!-- Toxic emerald breath mist -->
+  <rect x="20" y="29" width="8" height="3" fill="#34d399"/>
+  <!-- Armored serpentine drake neck & golden-jade chest plates -->
+  <rect x="14" y="32" width="20" height="16" fill="#064e3b"/>
+  <rect x="17" y="33" width="14" height="15" fill="#059669"/>
+  <rect x="20" y="34" width="8" height="3" fill="#6ee7b7"/>
+  <rect x="20" y="39" width="8" height="3" fill="#6ee7b7"/>
+  <rect x="20" y="44" width="8" height="3" fill="#6ee7b7"/>
+  <!-- Floating Nightmare sparks -->
+  <rect x="9" y="34" width="2" height="2" fill="#a3e635"/>
+  <rect x="37" y="35" width="2" height="2" fill="#34d399"/>
+</svg>
