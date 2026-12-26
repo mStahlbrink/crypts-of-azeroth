@@ -89,7 +89,7 @@ export const FACTIONS: FactionDef[] = [
     exaltedRelicId: 'rep_cenarion_signet',
     perks: {
       friendly: '+10 permanent Move Speed.',
-      honored: '+15% in-run XP gain for faster DING! leveling.',
+      honored: '+25% chance to gather +1 bonus Black Lotus from Herb Nodes & Plague Crates.',
       revered: '8% faster Signature Skill & Dash cooldowns.',
       exalted: 'Unlocks "Signet of the Cenarion Circle" (Legendary) + Cenarion Tabard.',
     },

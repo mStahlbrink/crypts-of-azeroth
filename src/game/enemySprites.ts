@@ -641,78 +641,398 @@ const GRIDS: Record<string, Grid> = {
     '................',
   ],
 
-  // === BOSS GRIDS ===
-  boss_humanoid: [
-    '..OO..OOOO..OO..',
-    '.OGGOOSSSSOOGGO.',
-    '..OGGSSSSSSGGO..',
-    '...OSSG..GSSO...',
-    '...OSSSSSSSSO...',
-    '..O.OSSOSSOO.O..',
-    '.OOOPPPPPPPPOOO.',
-    'OPPPAAAAAAAAAPPO',
-    'OPPAAAGGGAAPPPPO',
-    'OPPAAAAGGAAAPPPO',
-    '.OOAAAAAAAAAOO..',
-    '..OAAAOOOOAAAO..',
-    '..OAAO....OAAO..',
-    '..OGGO....OGGO..',
-    '..OOOO....OOOO..',
-    '................',
+  // === 14 BESPOKE 24x24 BOSS PIXEL-ART SILHOUETTES (ZERO REUSED SPRITES!) ===
+
+  // Floor I: Archmage Arugal — Hooded silver-bearded archmage with wolf mantle, glowing runes & staff
+  boss_arugal: [
+    '.........OOOOOO.........',
+    '.......OOBBBBBBOO.......',
+    '......OBBBPPPPBBBO......',
+    '.....OBBPPOOOOPPBO......',
+    '.....OBPOCCOOCCOPBO.....',
+    '.....OBPOOOOOOOOPBO.....',
+    '..OO..OBOOWWWWWOOBO..OO.',
+    '.OCCO..OOWWWWWWWOO..OCCO',
+    '..OO.OOOGGWWWWGGGOOO.OO.',
+    '....OGGGGWWWWWWGGGGGO...',
+    '...OGGGOOBBBBBBOOGGGO.OY',
+    '...OGG.OBBCCCCBBO.GGOOYO',
+    '....OO.OBBCCCCBBO..OOYOO',
+    '.......OBBBCCBBBO....YO.',
+    '......OBBBBBBBBBBO...YO.',
+    '......OBBPPBBPPBBO...YO.',
+    '......OBBPPBBPPBBO...YO.',
+    '.....OBBBBBBBBBBBBO..YO.',
+    '.....OBB.BBBBBB.BBO..YO.',
+    '.....OO..OBBBBO..OO..OO.',
+    '.........OB..BO.........',
+    '........OOB..BOO........',
+    '........OO....OO........',
+    '........................',
   ],
+
+  // Floor II: Edwin VanCleef — Red Defias bandana mask, pirate pauldrons & twin crossed cutlasses
+  boss_vancleef: [
+    '........................',
+    '......OOOOOOOOOOOO......',
+    '.....ODDDDDDDDDDDDO.....',
+    '....ODDDYYYYYYYYDDDO....',
+    '....OORRRRRRRRRRRROO....',
+    '.....ORRRFFFFFFRRRO.....',
+    '.....ORFEFFFFFFEFRO.....',
+    '.....ORRRRRRRRRRRRO.....',
+    '....OOORRRWWWWWRRROO....',
+    '..OOS.OODDDDDDDDOO.SOO..',
+    '.OSSSOODDRRRRRRDDOOSSSO.',
+    'OSSSO.ODDRYYYYRDDO.OSSSO',
+    'OSSO..OODDDDDDDDOO..OSSO',
+    '.OO..O.ODDDDDDDDO.O..OO.',
+    '....OS.ODDDYYDDDO.SO....',
+    '...OSS..ODDDDDDO..SSO...',
+    '..OSS...ODDOODDO...SSO..',
+    '..OO....ODDOODDO....OO..',
+    '........ODDOODDO........',
+    '.......OBBBOOBBBO.......',
+    '.......OBBO..OBBO.......',
+    '.......OOO....OOO.......',
+    '........................',
+    '........................',
+  ],
+
+  // Floor III: High Inquisitor Whitemane — Iconic crimson Scarlet Chapeau hat, white hair & golden cathedral staff
+  boss_whitemane: [
+    '..........OOOO..........',
+    '.........ORRRRO.........',
+    '........ORRRRRRO........',
+    '.......ORRRYYRRRO.......',
+    '......ORRRYYYYRRRO......',
+    '.....ORRRRRYYRRRRRO.....',
+    '...OOORRRRRRRRRRRROOO...',
+    '..OYYYYYYYYYYYYYYYYYYO..',
+    '....OOWWFFFFFFWWOO......',
+    '....OWWFFEFFFEFFWWO..OYO',
+    '....OWWWFFFFFFWWWWO.OYYO',
+    '....OWW.OORRRROO.WW.OYO.',
+    '...OOW.ORRRYYRRRO.W..YO.',
+    '...OO.ORRRYYYYRRRO...YO.',
+    '.....ORRRWWYYWWRRRO..YO.',
+    '.....ORRRWWWWWWWRRO..YO.',
+    '.....OR.ORRRRRRO.RO..YO.',
+    '....ORR.ORRRRRRO.RRO.YO.',
+    '....OO..ORRRRRRO..OO.YO.',
+    '.......ORRRYYRRRO....YO.',
+    '......ORRRYYYYRRRO...OO.',
+    '......OORR....RROO......',
+    '.......OO......OO.......',
+    '........................',
+  ],
+
+  // Floor IV: Chief Ukorz Sandscalp — Tall red mohawk troll warlord, bone shoulder tusks & twin golden Sul'thraze scimitars
+  boss_ukorz: [
+    '..........OOOO..........',
+    '.........ORRRRO.........',
+    '........ORRRRRRO........',
+    '........ORRRRRRO........',
+    '.......OOBBBBBBOO.......',
+    '......OBBBYBBYBBBO......',
+    '......OBBWWBBWWBBO......',
+    '.....OOBBBBBBBBBBOO.....',
+    '.OWWO.OOTTTTTTTTOO.OWWO.',
+    'OWWWWOOTTTYYYYTTTOOWWWWO',
+    'OYYWW.OTTTYYYYTTTO.WWYYO',
+    'OYYO..OTTTTTTTTTTO..OYYO',
+    'OYYO..OOBBBBBBBBOO..OYYO',
+    '.OYY...OBBTTTTBBO...YYO.',
+    '..OYY..OBBTTTTBBO..YYO..',
+    '...OO..OBBB..BBBO..OO...',
+    '.......OBBO..OBBO.......',
+    '......OBBBO..OBBBO......',
+    '......OTTO....OTTO......',
+    '.....OBBBO....OBBBO.....',
+    '.....OOOO......OOOO.....',
+    '........................',
+    '........................',
+    '........................',
+  ],
+
+  // Floor V: Shade of Eranikus — Massive spread-winged emerald dragon with horned snout & glowing breath maw
+  boss_eranikus: [
+    '.OO..................OO.',
+    'OGGO......OOOO......OGGO',
+    'OGGGO....OEEEEO....OGGGO',
+    'OGGGGO..OEYEEYEO..OGGGGO',
+    '.OGGGGOOOEEEEEEOOOGGGGO.',
+    '.OGGGEEOOEEEEEEOOEEGGGO.',
+    '..OGGEEEEOYYYYOEEEEGGO..',
+    '..OGGEEEEEYYYYEEEEEGGO..',
+    '...OGGEEEEEEEEEEEEGGO...',
+    '...OOOGEEEEEEEEEEGOOO...',
+    '.....OOEEEEEEEEEEOO.....',
+    '......OEEYYYYYYEEO......',
+    '.....OEEYYYYYYYYEEO.....',
+    '.....OEEYYYYYYYYEEO.....',
+    '......OOEEEEEEEEOO......',
+    '.......OEEOOOOEEO.......',
+    '......OEEO....OEEO......',
+    '......OOO.OEEO.OOO......',
+    '..........OEEO..........',
+    '.........OEEEO..........',
+    '........OEEOO...........',
+    '........OOO.............',
+    '........................',
+    '........................',
+  ],
+
+  // Floor VI: Darkmaster Gandling — Gaunt skeletal necromancer headmaster, horned purple hood & skull staff
+  boss_gandling: [
+    '.....OO..OOOOOO..OO.....',
+    '....OPOOPPPPPPPPOOPO....',
+    '....OPPPPPYYYYPPPPPO....',
+    '.....OPPPDDDDDDPPPO.....',
+    '.....OPPDGDDDDGDPPO.....',
+    '.....OPPDDDDDDDDPPO.....',
+    '......OPPDDGGDDPPO......',
+    '....OOOPPPPPPPPPPOOO....',
+    '...OPPPPPGGGGGGPPPPPO...',
+    '..OPPP.PPGGGGGGPP.PPPO..',
+    '..OPP..OPPPGGPPPO..PPO.O',
+    '..OO...OPPPPPPPPO..OOOGG',
+    '.......OPPPPPPPPO....OGG',
+    '......OPPPPGGPPPPO....OO',
+    '......OPPPGGGGPPPO....PO',
+    '......OPPPPPPPPPPO....PO',
+    '.....OPPPPDDDDPPPPO...PO',
+    '.....OPPPDDDDDDPPPO...PO',
+    '.....OPPP.PPPP.PPPO...PO',
+    '......OO..OPPO..OO....OO',
+    '..........OPPO..........',
+    '.........OO..OO.........',
+    '........................',
+    '........................',
+  ],
+
+  // Floor VII: Baron Rivendare — Mounted Death Knight on Skeletal Deathcharger Steed with glowing Runeblade!
+  boss_rivendare: [
+    '.......OO.OOOO.OO.......',
+    '.......OBBBBBBBBO.......',
+    '........OBCCBBCO.....OC.',
+    '........OBBBBBBO....OCC.',
+    '......OOOPPPPPPOOO.OCC..',
+    '.....OPPPBBBBBBPPPOCC...',
+    '.....OPPBBCCCCBBPPCO....',
+    '......OOOBBBBBBOOO......',
+    '...OOOOOOOBBBBOOOOO.....',
+    '..OSSSSSSOBBBBOSSSSOO...',
+    '.OSSCCSSSOOOOOOSSSSSSO..',
+    '.OSSSSSSBBBBBBBBSSSSSSO.',
+    '..OOSSBBBBCCCCBBBBSSSOO.',
+    '....OBBBBBCCCCBBBBBBBO..',
+    '....OBBBBBBBBBBBBBBBBO..',
+    '....OBBSSOOBBBOOSSBBBO..',
+    '....OSSO...OO...OSSOO...',
+    '...OSSO..........OSSO...',
+    '...OSSO..........OSSO...',
+    '..OCCO............OCCO..',
+    '..OOO..............OOO..',
+    '........................',
+    '........................',
+    '........................',
+  ],
+
+  // Floor VIII: Ragnaros the Firelord — Horned magma titan rising from lava vortex wielding Sulfuras!
   boss_ragnaros: [
-    '.O..OO.OO.OO..O.',
-    'OFOOFFOOOOFFOOFO',
-    '.OFOFFFFFFFFOFO.',
-    '..OFFYFFFFYFFO..',
-    '..OFFFFFFFFFFO..',
-    '.OOKKKKKKKKKKOO.',
-    'OKKKKFFFFFFKKKKO',
-    'OKKKFFYYYYFFKKKO',
-    'OKKKFFFFFFFFKKKO',
-    '.OOKKKFFFFKKKOO.',
-    '..OOFFFFFFFFOO..',
-    '...OFOFFFFOFO...',
-    '..OFOOFFFFOOFO..',
-    '.OFO..OFFO..OFO.',
-    '.OO....OO....OO.',
-    '................',
+    '.OO...OO..OOOO..OO...OO.',
+    'OYYO.OFOOFFFFFFOOFO.OYYO',
+    '.OYYOFOFFFFFFFFFFOFOYYO.',
+    '..OOOFFFYFFFFFFYFFFOOO..',
+    '.....OFFFFFFFFFFFFO.....',
+    '...OOOKKKKKKKKKKKKOOO...',
+    '..OKKKKKFFFFFFFFKKKKKO..',
+    '.OKKKKFFFFYYYYFFFFKKKKO.',
+    '.OKKKFFFYYYYYYYYFFFKKKO.',
+    'OKKKKFFFFFFFFFFFFFFKKKOY',
+    'OKKK..OKKKFFFFKKKO..KOYY',
+    '.OOO..OOKKFFFFKKOO..OYYY',
+    '.......OOFFFFFFOO....OYY',
+    '......OFOFFFFFFOFO....OO',
+    '.....OFOOFFFFFFOOFO.....',
+    '....OFOOFFFFFFFFOOFO....',
+    '...OFOOFFFYYYYFFFOOFO...',
+    '..OFOOFFFFFFFFFFFFOOFO..',
+    '.OFOOFFFYYYYYYYYFFFOOFO.',
+    '.OFOFFFFFFFFFFFFFFFFOFO.',
+    '..OOFFFFFFFFFFFFFFFFOO..',
+    '....OOOOOOOOOOOOOOOO....',
+    '........................',
+    '........................',
   ],
+
+  // Floor IX: Kel'Thuzad — Horned crown Archlich with spiked frost shoulders & floating chained ice orbs
   boss_kelthuzad: [
-    '.OO.OO.OO.OO.OO.',
-    '.OCCCCCCCCCCCCO.',
-    '..OCCCWWWWCCCO..',
-    '...OCSSSSSSCO...',
-    '...OSCCSSCCSO...',
-    '....OSSSSSSO....',
-    '.OOOPPPPPPPPOOO.',
-    'OPPPAAACCAAAPPPO',
-    'OPPAAACWWCAAAPPO',
-    '.OOAAAACCAAAAOO.',
-    '..OAAAAAAAAAAO..',
-    '..OACCAAAACCAO..',
-    '...OAAAAAAAAO...',
-    '....OOC..COO....',
-    '.....OO..OO.....',
-    '................',
+    '..OO..OO..OOOO..OO..OO..',
+    '..OCCOCCCCCCCCCCCCOCCO..',
+    '...OCCCCWWWWWWWWCCCCO...',
+    '....OCCSSSSSSSSSSCCO....',
+    '.....OSSCCSSSSCCSSO.....',
+    '......OSSSSSSSSSSO......',
+    '..OOOOOCCCCCCCCCCOOOOO..',
+    '.OCCCPPPPPPPPPPPPPPCCCO.',
+    'OCCPPPAAACCCCCAAAPPPCCCO',
+    'OC.OPPPAAAWWWAAAPPPO.CO.',
+    'O..O.OOAAACCCAAAOO.O..O.',
+    '.OC...OAAAAAAAAAOO...CO.',
+    'OCCO..OAAACCCAAAO...OCCO',
+    '.OO...OAAAAAAAAAO....OO.',
+    '......OACCAAAACAO.......',
+    '......OAAAAAAAAAO.......',
+    '.....OAAACCCCCAAAO......',
+    '.....OAA.AAAAA.AAO......',
+    '.....OO..OAAAO..OO......',
+    '.........OC.CO..........',
+    '........OO...OO.........',
+    '........................',
+    '........................',
+    '........................',
   ],
+
+  // Alt Floor III-B: Mekgineer Thermaplugg — Giant brass Spider-Mech with glass gnome dome & twin saw claws
+  boss_thermaplugg: [
+    '........OOOOOOOO........',
+    '......OOCWWWWWWCOO......',
+    '.....OCWWGGGGGGWWCO.....',
+    '.....OCWGGEGGEGGWCO.....',
+    '.....OCWWGGGGGGWWCO.....',
+    '....OOBBBBBBBBBBBBOO....',
+    '..OOBBBBBYYYYYYBBBBBOO..',
+    '.OBBBBDDDDYYYYDDDDBBBBO.',
+    'OSSSOOBBBDDDDDDBBBOOSSSO',
+    'OSSSSOOBBBBBBBBBBOOSSSSO',
+    'OSSSOOBBBYYYYYYBBBOOSSSO',
+    '.OO..OOBBBBBBBBBBOO..OO.',
+    '....OBBBOOOOOOOOBBBO....',
+    '...OBBBO..OYYO..OBBBO...',
+    '..OBBO...OBBBBO...OBBO..',
+    '.OBBO...OBBOOBBO...OBBO.',
+    'OBBO....OBO..OBO....OBBO',
+    'OBO.....OO....OO.....OBO',
+    'OO....................OO',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ],
+
+  // Alt Floor V-B: Princess Theradras — Hulking crystal-crowned Earth Mother giantess with boulder fists
+  boss_theradras: [
+    '......OO..OOOO..OO......',
+    '.....OFFOOFFFFOOFFO.....',
+    '....OOKKKKKKKKKKKKOO....',
+    '...OKKKKFFKKKKFFKKKKO...',
+    '...OKKKKGGKKKKGGKKKKO...',
+    '...OKKKKKKKKKKKKKKKKO...',
+    '..OOKKKKYYYYYYYYKKKKOO..',
+    '.OKKKKKKKKFFFFKKKKKKKKO.',
+    'OKKKFFKKKKKKKKKKKKFFKKKO',
+    'OKKFFKKOKKKKKKKKOKKFFKKO',
+    'OKKKKKKOOKKKKKKOOKKKKKKO',
+    'OKKKKKKOOKKFFKKOOKKKKKKO',
+    '.OOOOOO.OKKFFKKO.OOOOOO.',
+    '........OKKKKKKO........',
+    '.......OKKKFFKKKO.......',
+    '......OKKKKKKKKKKO......',
+    '......OKKKOOKKKKO.......',
+    '.....OKKKO..OKKKO.......',
+    '.....OKKKO..OKKKO.......',
+    '....OOKKKO..OKKKOO......',
+    '....OOOOO....OOOOO......',
+    '........................',
+    '........................',
+    '........................',
+  ],
+
+  // Alt Floor VII-B: Emperor Thaurissan — Crowned Dark Iron Dwarf King with flaming beard & Ironfoe warhammer
+  boss_thaurissan: [
+    '......OO..OOOO..OO......',
+    '.....OYYYYYYYYYYYYO.....',
+    '.....OYYRRYYYYRRYYO.....',
+    '.....OOKKKKKKKKKKOO.....',
+    '.....OKKYYKKKKYYKKO.....',
+    '.....OKKKKKKKKKKKKO.....',
+    '....OOFFFFFFFFFFFFOO....',
+    '...OFFFYYYYYYYYYYFFFO...',
+    '..OOOKKKFFFFFFFFKKKOOO..',
+    '.OKKKRRRKKFFFFKKRRRKKKO.',
+    'OKKKRRRRKKKFFKKKRRRRKKKO',
+    'OKK.ORRRKKKKKKKKRRRO.KKO',
+    'OO..ORRRKKYYYYKKRRRO.OYY',
+    '....ORRRKKKKKKKKRRROOYYY',
+    '....OORRRRRRRRRRRROOOYYY',
+    '......OKKKKKKKKKKO...OYY',
+    '......OKKKOOKKKKO.....OO',
+    '.....OKKKO..OKKKO.......',
+    '.....OYYO....OYYO.......',
+    '.....OOOO....OOOO.......',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ],
+
+  // Endgame Raid IX-B: Onyxia, Broodmother — Colossal horned obsidian Black Dragon with crimson wings & furnace chest
+  boss_onyxia: [
+    'OO....................OO',
+    'OKKO....OO....OO....OKKO',
+    'OKRKO..OSSO..OSSO..OKRKO',
+    'OKRRKO.OKKKOOKKKO.OKRRKO',
+    'OKRRKKOOKCKKKKCKOOKKRRKO',
+    '.OKRRKKOOKKKKKKKOOKKRRKO',
+    '.OKRRRKKOKKCCCCKOKKRRRKO',
+    '..OKRRKKKOCFFFFCOKKKRKO.',
+    '..OOKKKKKOCFFFFCOKKKKOO.',
+    '...OOKKKKKCCCCCCKKKKOO..',
+    '.....OOKKKKKKKKKKKOO....',
+    '......OKKKCFFFFCKKO.....',
+    '.....OKKKCCFFFFCCKKO....',
+    '......OKKKKCCCCKKKO.....',
+    '.......OKKKOOOOKKO......',
+    '......OKKO..OO..OKKO....',
+    '......OOO..OKKO..OOO....',
+    '...........OKKO.........',
+    '..........OKKKO.........',
+    '.........OKKCO..........',
+    '........OCCO............',
+    '........OOO.............',
+    '........................',
+    '........................',
+  ],
+
+  // Endgame Raid IX-C: C'Thun — Colossal Old God Eye ringed with writhing purple-gold tentacles & glowing green pupil
   boss_cthun: [
-    '..OO..OOOO..OO..',
-    '.OPPPYYYYYYPPPO.',
-    'OPPYPPPPPPPPYPPO',
-    'OPYPYYYYYYYYPYPO',
-    'OPYPYYRRRRYYPYPO',
-    'OPYPYRRGGRRYPYPO',
-    'OPYPYRRWWGRYPYPO',
-    'OPYPYRRGGRRYPYPO',
-    'OPYPYYRRRRYYPYPO',
-    'OPYPYYYYYYYYPYPO',
-    'OPPYPPPPPPPPYPPO',
-    '.OPPPYYYYYYPPPO.',
-    '..OO.OPPPPO.OO..',
-    '.OPO..OOOO..OPO.',
-    '.OO..........OO.',
-    '................',
+    '....OO....OOOO....OO....',
+    '...OPO..OYYYYYYO..OPO...',
+    '..OPPPOPPPPPPPPPPOPPPO..',
+    '.OPPYPPPPYYYYYYPPPPYPPO.',
+    '.OPYPPYYYYYYYYYYYYPPYPO.',
+    'OPPYPYYYRRRRRRRRYYPYPPPO',
+    'OPYPYYRRRRRRRRRRRRYYPYPO',
+    'OPYPYRRRGGGGGGGGRRRYPYPO',
+    'OPYPYRRGGGWWWWGGGRRYPYPO',
+    'OPYPYRRGGWWGGWWGGRRYPYPO',
+    'OPYPYRRGGGWWWWGGGRRYPYPO',
+    'OPYPYRRRGGGGGGGGRRRYPYPO',
+    'OPYPYYRRRRRRRRRRRRYYPYPO',
+    'OPPYPYYYRRRRRRRRYYPYPPPO',
+    '.OPYPPYYYYYYYYYYYYPPYPO.',
+    '.OPPYPPPPYYYYYYPPPPYPPO.',
+    '..OPPPOPPPPPPPPPPOPPPO..',
+    '...OPO..OYYYYYYO..OPO...',
+    '..OPO..OPO.OO.OPO..OPO..',
+    '.OPO..OPO..OO..OPO..OPO.',
+    '.OO...OO........OO...OO.',
+    '........................',
+    '........................',
+    '........................',
   ],
 };
 
@@ -838,33 +1158,33 @@ export function getEnemySpriteCanvas(kind: EnemySpriteKind): HTMLCanvasElement {
       return bake(kind, GRIDS.sc_golem, { O: '#120d0c', S: '#475569', G: '#f97316' });
     case 'brd_hound':
       return bake(kind, GRIDS.mc_hound, { O: '#1a0a06', R: '#b45309', Y: '#fef08a' });
-    // Bosses (9 Main + 3 Alt-Path)
-    case 'boss_thermaplugg':
-      return bake(kind, GRIDS.dm_shredder, { O: '#0d1712', B: '#94a3b8', D: '#b45309', Y: '#a3e635', W: '#22d3ee', S: '#e2e8f0' });
-    case 'boss_theradras':
-      return bake(kind, GRIDS.mc_giant, { O: '#160a1c', K: '#a8a29e', F: '#e879f9', Y: '#4ade80' });
-    case 'boss_thaurissan':
-      return bake(kind, GRIDS.boss_humanoid, { O: '#170a08', S: '#475569', G: '#facc15', P: '#991b1b', A: '#1e293b' });
+    // 14 Bespoke 24x24 Boss Pixel-Art Sprites!
     case 'boss_arugal':
-      return bake(kind, GRIDS.boss_humanoid, { O: '#0f0c14', S: '#e2dccb', G: '#4cf5e4', P: '#5b6478', A: '#2d3345' });
+      return bake(kind, GRIDS.boss_arugal, { O: '#0d0c14', B: '#312e81', P: '#4f46e5', C: '#5eead4', W: '#e2e8f0', G: '#64748b', Y: '#facc15' });
     case 'boss_vancleef':
-      return bake(kind, GRIDS.boss_humanoid, { O: '#140c0c', S: '#dc2626', G: '#fbbf24', P: '#78350f', A: '#292524' });
+      return bake(kind, GRIDS.boss_vancleef, { O: '#120b0b', D: '#292524', R: '#dc2626', F: '#e2b48d', E: '#1c1917', W: '#f8fafc', Y: '#fbbf24', S: '#cbd5e1', B: '#44403c' });
     case 'boss_whitemane':
-      return bake(kind, GRIDS.boss_humanoid, { O: '#1a0b0e', S: '#fef2f2', G: '#facc15', P: '#dc2626', A: '#991b1b' });
+      return bake(kind, GRIDS.boss_whitemane, { O: '#1a080c', R: '#dc2626', Y: '#facc15', W: '#f8fafc', F: '#f3d0b5', E: '#fde047' });
     case 'boss_ukorz':
-      return bake(kind, GRIDS.boss_humanoid, { O: '#14120c', S: '#38bdf8', G: '#fbbf24', P: '#b45309', A: '#78350f' });
+      return bake(kind, GRIDS.boss_ukorz, { O: '#12120c', R: '#dc2626', B: '#38bdf8', Y: '#facc15', W: '#f8fafc', T: '#b45309' });
     case 'boss_eranikus':
-      return bake(kind, GRIDS.st_whelp, { O: '#061a14', G: '#047857', E: '#10b981', Y: '#fef08a' });
+      return bake(kind, GRIDS.boss_eranikus, { O: '#051a12', G: '#047857', E: '#10b981', Y: '#fef08a' });
     case 'boss_gandling':
-      return bake(kind, GRIDS.boss_humanoid, { O: '#100818', S: '#c084fc', G: '#4ade80', P: '#581c87', A: '#1e1b4b' });
+      return bake(kind, GRIDS.boss_gandling, { O: '#0f0618', P: '#6b21a8', D: '#1e102e', Y: '#facc15', G: '#4ade80' });
     case 'boss_rivendare':
-      return bake(kind, GRIDS.boss_humanoid, { O: '#090d16', S: '#bae6fd', G: '#38bdf8', P: '#334155', A: '#0f172a' });
+      return bake(kind, GRIDS.boss_rivendare, { O: '#090d16', B: '#1e293b', P: '#475569', C: '#38bdf8', S: '#cbd5e1' });
     case 'boss_ragnaros':
       return bake(kind, GRIDS.boss_ragnaros, { O: '#1a0704', F: '#ff5a1f', Y: '#fef08a', K: '#292524' });
     case 'boss_kelthuzad':
-      return bake(kind, GRIDS.boss_kelthuzad, { O: '#08121f', C: '#22d3ee', W: '#e0f2fe', S: '#e2e8f0', P: '#3b82f6', A: '#1e293b' });
+      return bake(kind, GRIDS.boss_kelthuzad, { O: '#08121f', C: '#22d3ee', W: '#e0f2fe', S: '#e2e8f0', P: '#2563eb', A: '#1e293b' });
+    case 'boss_thermaplugg':
+      return bake(kind, GRIDS.boss_thermaplugg, { O: '#0d1614', C: '#38bdf8', W: '#e0f2fe', G: '#84cc16', E: '#14532d', B: '#94a3b8', D: '#b45309', Y: '#facc15', S: '#e2e8f0' });
+    case 'boss_theradras':
+      return bake(kind, GRIDS.boss_theradras, { O: '#160a1c', K: '#78716c', F: '#e879f9', G: '#4ade80', Y: '#f5d0fe' });
+    case 'boss_thaurissan':
+      return bake(kind, GRIDS.boss_thaurissan, { O: '#170a08', K: '#334155', Y: '#facc15', F: '#f97316', R: '#991b1b' });
     case 'boss_onyxia':
-      return bake(kind, GRIDS.nx_wyrm, { O: '#14080a', S: '#332e3d', C: '#f97316' });
+      return bake(kind, GRIDS.boss_onyxia, { O: '#12080a', K: '#262130', R: '#991b1b', S: '#cbd5e1', C: '#f97316', F: '#fef08a' });
     case 'boss_cthun':
       return bake(kind, GRIDS.boss_cthun, { O: '#120518', P: '#7e22ce', Y: '#facc15', R: '#dc2626', G: '#4ade80', W: '#ffffff' });
     // Silver-Dragon Classic Rare Spawns
@@ -873,7 +1193,7 @@ export function getEnemySpriteCanvas(kind: EnemySpriteKind): HTMLCanvasElement {
     case 'rare_stitches':
       return bake(kind, GRIDS.str_abom, { O: '#0e1711', G: '#4ade80', R: '#dc2626', Y: '#fef08a' });
     case 'rare_gamon':
-      return bake(kind, GRIDS.boss_humanoid, { O: '#1a0c0a', S: '#92400e', G: '#ef4444', P: '#78350f', A: '#451a03' });
+      return bake(kind, GRIDS.boss_ukorz, { O: '#1a0c0a', R: '#ef4444', B: '#92400e', Y: '#facc15', W: '#f8fafc', T: '#451a03' });
     case 'rare_morladim':
       return bake(kind, GRIDS.str_dk, { O: '#090d16', B: '#334155', P: '#94a3b8', C: '#e0f2fe' });
     case 'rare_timelost':

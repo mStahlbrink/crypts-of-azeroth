@@ -5,7 +5,9 @@ import { CONSUMABLES, WEAPON_ENCHANTS } from '../data/consumables';
 import { RAID_CURSES } from '../data/curses';
 import { FACTIONS, getFactionStanding } from '../data/factions';
 import { ALL_DUNGEON_FLOORS, DUNGEON_FLOORS } from '../data/floors';
-import { getClassUnlockRelic, RELIC_ITEMS, TIER_SETS } from '../data/items';
+import { ACTIVE_RELIC_ITEMS, getRelicById, PASSIVE_RELIC_ITEMS, RELIC_ITEMS } from '../data/items';
+import { TRANSFORMATIONS } from '../data/transformations';
+import { getRelicIconDataUrl } from '../game/itemSprites';
 import {
   getUnlockedStartingBrews,
   getUnlockedStartingEnchants,
@@ -20,7 +22,7 @@ import { getSpecsForClass } from '../data/specs';
 import { TRANSMOGS, TRANSMOG_MAP } from '../data/transmogs';
 import { DungeonEngine, GRID_SIZE, type HudSnapshot } from '../game/dungeonEngine';
 import { formatKeyCode, saveStore, type UnlockToast } from '../state/saveStore';
-import { renderEffectsHtml, renderQualitativeHtml } from '../utils/qualitativeText';
+import { renderEffectsHtml, renderFriendlyBodyHtml, renderQualitativeHtml, renderStatTokensHtml } from '../utils/qualitativeText';
 import type {
   ChallengeId,
   ClassDefinition,
@@ -41,6 +43,15 @@ import type {
   TransmogId,
 } from '../types/game';
 import { attachEmberOverlay } from './emberLayer';
+import { renderSkillIconSvg } from './skillIcons';
+import {
+  isaacBossSkullSvg,
+  isaacHeartSvg,
+  isaacPickupSvg,
+  isaacRoomBadgeSvg,
+  isaacStatIconSvg,
+  type IsaacRoomBadgeId,
+} from './isaacHudIcons';
 import {
   CHALLENGE_ICONS,
   CRAFT_ICONS,
@@ -98,6 +109,7 @@ export class AppController {
   private customSeedInput = '';
   private pendingResumeSnapshot: SavedRunSnapshot | null = null;
   private launchTrainingMode = false;
+  private codexFilter = 'all';
 
   private cleanupEmbers: (() => void) | null = null;
   private engine: DungeonEngine | null = null;
@@ -367,7 +379,7 @@ export class AppController {
                           <img class="pixel-art menu-cta-portrait" src="${savedHero.portrait}" alt="${this.escapeHtml(savedHero.name)}" style="border-color:${savedHero.color}" />
                           <div class="menu-cta-copy">
                             <span class="menu-btn-label">Continue Run · ${this.escapeHtml(savedHero.name)}</span>
-                            <span class="menu-cta-sub">Floor ${savedRun.floorIndex + 1} · Level ${savedRun.level} · Resume Descent</span>
+                            <span class="menu-cta-sub">Floor ${savedRun.floorIndex + 1} · Resume Descent</span>
                           </div>
                           ${wowIcon('play_arrow', '#5eead4', 'sm')}
                         </button>`
@@ -516,8 +528,6 @@ export class AppController {
     }
     const activeTransmog = TRANSMOG_MAP[this.selectedTransmog];
     const activeChallenge = this.selectedChallenge ? CHALLENGE_MAP[this.selectedChallenge] : null;
-    const sigRelic = getClassUnlockRelic(cls.id);
-    const sigRelicUnlocked = sigRelic ? saveStore.isRelicUnlocked(sigRelic.id) : false;
 
     const tilesHtml = classicClasses
       .map((item) => {
@@ -652,17 +662,6 @@ export class AppController {
             </div>
             <p>${specs.map((s) => `<b>${this.escapeHtml(s.name)}:</b> ${this.escapeHtml(s.subtitle)}`).join(' · ')}</p>
           </div>
-          ${
-            sigRelic
-              ? `<div class="ability-card">
-                  <div class="ability-card-head">
-                    <span class="ability-card-name">${inlineIcon('epic_gem', sigRelic.color, 14)} ${this.escapeHtml(sigRelic.name)}</span>
-                    <span class="ability-key">${sigRelicUnlocked ? 'UNLOCKED IN POOL' : 'MC CLEAR UNLOCK'}</span>
-                  </div>
-                  <p>${this.escapeHtml(sigRelic.summary)}</p>
-                </div>`
-              : ''
-          }
         </div>
       `;
 
@@ -1365,8 +1364,6 @@ export class AppController {
         </div>
       `;
     } else if (this.journalTab === 'armory') {
-      const tierList = Object.values(TIER_SETS);
-      const discSets = data.discoveredTierSets ?? [];
       const discRelics = data.discoveredRelics ?? [];
       const bossKills = data.bossKills ?? {};
       const enemyKills = data.enemyKills ?? {};
@@ -1374,30 +1371,104 @@ export class AppController {
         f.enemyPool.map((e) => ({ name: e.name, sprite: e.sprite, floor: f.name, color: f.accentColor }))
       );
 
-      const tierCounts = (['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Cursed'] as const).map((tier) => {
-        const total = RELIC_ITEMS.filter((r) => r.rarity === tier).length;
-        const found = RELIC_ITEMS.filter((r) => r.rarity === tier && discRelics.includes(r.id)).length;
-        const col =
-          tier === 'Common'
-            ? '#f1f5f9'
-            : tier === 'Uncommon'
-            ? '#22c55e'
-            : tier === 'Rare'
-            ? '#3b9eff'
-            : tier === 'Epic'
-            ? '#c05eff'
-            : tier === 'Legendary'
-            ? '#ff8c1a'
-            : '#f43f5e';
-        return `<span class="header-stat-badge" style="border-color:${col}; color:${col}">${tier.toUpperCase()}: ${found}/${total}</span>`;
+      const qCounts = ([4, 3, 2, 1, 0] as const).map((q) => {
+        const total = RELIC_ITEMS.filter((r) => (r.quality ?? 2) === q).length;
+        const found = RELIC_ITEMS.filter((r) => (r.quality ?? 2) === q && discRelics.includes(r.id)).length;
+        const col = q === 4 ? '#ff8c1a' : q === 3 ? '#c05eff' : q === 2 ? '#3b9eff' : q === 1 ? '#22c55e' : '#f1f5f9';
+        return `<span class="header-stat-badge" style="border-color:${col}; color:${col}">Q${q}: ${found}/${total}</span>`;
+      });
+
+      const filters: { id: string; label: string }[] = [
+        { id: 'all', label: `ALL (${RELIC_ITEMS.length})` },
+        { id: 'active', label: `ACTIVES (${ACTIVE_RELIC_ITEMS.length})` },
+        { id: 'passive', label: `PASSIVES (${PASSIVE_RELIC_ITEMS.length})` },
+        { id: 'q4', label: 'Q4 LEGENDARY' },
+        { id: 'q3', label: 'Q3 EPIC' },
+        { id: 'q2', label: 'Q2 RARE' },
+        { id: 'q1', label: 'Q1 UNCOMMON' },
+        { id: 'q0', label: 'Q0 COMMON' },
+        { id: 'old_god', label: 'OLD GOD' },
+        { id: 'cathedral', label: 'CATHEDRAL' },
+        { id: 'shop', label: 'SHOP' },
+        { id: 'secret', label: 'SECRET' },
+        { id: 'library', label: 'LIBRARY' },
+      ];
+
+      const filteredRelics = RELIC_ITEMS.filter((r) => {
+        const f = this.codexFilter;
+        if (f === 'all') return true;
+        if (f === 'active') return r.itemType === 'active';
+        if (f === 'passive') return r.itemType !== 'active';
+        if (f === 'q4') return r.quality === 4;
+        if (f === 'q3') return r.quality === 3;
+        if (f === 'q2') return r.quality === 2;
+        if (f === 'q1') return r.quality === 1;
+        if (f === 'q0') return r.quality === 0;
+        return (r.pools ?? [r.pool]).includes(f as any);
       });
 
       bodyHtml = `
         <div class="codex-summary-bar">
-          <span class="header-stat-badge">BOSSES SLAIN: ${Object.keys(bossKills).length} / ${ALL_DUNGEON_FLOORS.length}</span>
-          <span class="header-stat-badge">TIER SETS: ${discSets.length} / ${tierList.length}</span>
-          <span class="header-stat-badge">RELICS FOUND: ${discRelics.length} / ${RELIC_ITEMS.length}</span>
-          ${tierCounts.join('')}
+          <span class="header-stat-badge" style="border-color:#ff8c1a; color:#fef08a;">REBIRTH CATALOG: ${RELIC_ITEMS.length} ITEMS</span>
+          <span class="header-stat-badge" style="border-color:#4ade80; color:#4ade80;">ACTIVES: ${ACTIVE_RELIC_ITEMS.length}</span>
+          <span class="header-stat-badge" style="border-color:#38bdf8; color:#38bdf8;">PASSIVES: ${PASSIVE_RELIC_ITEMS.length}</span>
+          <span class="header-stat-badge">DISCOVERED: ${discRelics.length} / ${RELIC_ITEMS.length}</span>
+          ${qCounts.join('')}
+        </div>
+
+        <h3 class="codex-section-title">14 Isaac Transformations — WoW-Flavored (Collect Any 3 Tagged Items)</h3>
+        <div class="floors-roadmap" style="margin-bottom:18px;">
+          ${TRANSFORMATIONS.map((tr) => {
+            const matching = RELIC_ITEMS.filter((r) => r.transformTags?.includes(tr.id));
+            const foundCount = matching.filter((r) => discRelics.includes(r.id)).length;
+            return `
+              <article class="floor-chip ${foundCount >= tr.needed ? 'reached' : ''}" style="--floor-color:${tr.color}">
+                <span class="floor-chip-num">SET BONUS · ANY ${tr.needed} ITEMS (${matching.length} IN POOL)</span>
+                <span class="floor-chip-name" style="color:${tr.color}">${this.escapeHtml(tr.name)}</span>
+                <span class="floor-chip-boss">${this.escapeHtml(tr.plainSummary)}</span>
+              </article>
+            `;
+          }).join('')}
+        </div>
+
+        <h3 class="codex-section-title">Rebirth Collectible Compendium (${filteredRelics.length} Shown · Milestone 1: #001–#346)</h3>
+        <div class="codex-filter-bar">
+          ${filters
+            .map(
+              (flt) => `<button class="codex-filter-btn ${this.codexFilter === flt.id ? 'active' : ''}" data-codex-filter="${flt.id}">${flt.label}</button>`
+            )
+            .join('')}
+        </div>
+        <div class="codex-item-grid" style="margin-bottom:20px;">
+          ${filteredRelics
+            .map((r) => {
+              const found = discRelics.includes(r.id);
+              const iconUrl = getRelicIconDataUrl(r);
+              const numStr = r.isaacId ? `#${String(r.isaacId).padStart(3, '0')}` : '';
+              const badgeStr =
+                r.itemType === 'active'
+                  ? r.oneTimeUse
+                    ? 'ACTIVE · 1×'
+                    : r.activeCharge === -1
+                    ? `ACTIVE · ${r.activeChargeTime ?? 4}S`
+                    : r.activeCharge === 0
+                    ? 'ACTIVE · INSTANT'
+                    : `ACTIVE · ${r.activeCharge} CHG`
+                  : `Q${r.quality ?? 2} · ${(r.pools?.[0] ?? r.pool).replace('_', ' ').toUpperCase()}`;
+              return `
+                <article class="codex-item-card ${found ? 'found' : ''}" style="--item-col:${r.color}">
+                  <div class="codex-item-head">
+                    <img class="codex-item-icon pixel-art" src="${iconUrl}" alt="${this.escapeHtml(r.name)}" />
+                    <div class="codex-item-meta">
+                      <span class="codex-item-num">${numStr} · ${badgeStr}</span>
+                      <strong class="codex-item-name" style="color:${r.color}">${this.escapeHtml(r.name)}</strong>
+                    </div>
+                  </div>
+                  <div class="codex-item-desc">${renderQualitativeHtml(r.summary)}</div>
+                </article>
+              `;
+            })
+            .join('')}
         </div>
 
         <h3 class="codex-section-title">Boss Bestiary (${ALL_DUNGEON_FLOORS.length} Classic Raid &amp; Dungeon Bosses)</h3>
@@ -1417,22 +1488,6 @@ export class AppController {
               </article>
             `;
           }).join('')}
-        </div>
-
-        <h3 class="codex-section-title">Classic Tier 1 &amp; Tier 2 Sets (${discSets.length} / ${tierList.length} Discovered)</h3>
-        <div class="floors-roadmap" style="margin-bottom:18px;">
-          ${tierList
-            .map((t) => {
-              const found = discSets.includes(t.id);
-              return `
-                <article class="floor-chip ${found ? 'reached' : ''}" style="--floor-color:${t.color}">
-                  <span class="floor-chip-num">${this.escapeHtml(t.classId.toUpperCase())} · ${found ? 'DISCOVERED' : 'UNDISCOVERED'}</span>
-                  <span class="floor-chip-name" style="color:${t.color}">${this.escapeHtml(t.name)}</span>
-                  <span class="floor-chip-boss">${this.escapeHtml(t.bonusName)}: ${renderEffectsHtml(t.bonusEffects)}</span>
-                </article>
-              `;
-            })
-            .join('')}
         </div>
 
         <h3 class="codex-section-title">Dungeon Enemy Bestiary (${uniqueEnemies.length} Unique Monsters)</h3>
@@ -1528,7 +1583,7 @@ export class AppController {
         { action: 'dash', label: 'Class Dash / Parry Evade' },
         { action: 'interact', label: 'Pick Up / Buy / Interact' },
         { action: 'bomb', label: 'Place Goblin Bomb' },
-        { action: 'trinket', label: 'Activate Trinket' },
+        { action: 'trinket', label: 'Use Active Item' },
         { action: 'consumable', label: 'Use Raid Consumable' },
         { action: 'reroll', label: 'Reroll Goblin Shop' },
       ];
@@ -1705,6 +1760,13 @@ export class AppController {
         this.renderProgressionJournal();
       });
     });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-codex-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx.click();
+        this.codexFilter = btn.dataset.codexFilter ?? 'all';
+        this.renderProgressionJournal();
+      });
+    });
     this.root.querySelectorAll<HTMLButtonElement>('[data-buy-upgrade]').forEach((btn) => {
       btn.addEventListener('click', () => {
         saveStore.buyRenownUpgrade(btn.dataset.buyUpgrade as RenownUpgradeId);
@@ -1819,74 +1881,154 @@ export class AppController {
 
     this.root.innerHTML = `
       <div class="game-shell">
-        <div class="game-stage-wrap">
+        <div class="game-stage-wrap isaac-hud-mode">
           <canvas class="game-canvas"></canvas>
 
-          <div class="hud-top">
-            <div class="hud-left-cluster">
-              <div class="hud-hero-box" style="border-color: ${cls.color}">
-                <img class="pixel-art" src="${cls.portrait}" alt="${this.escapeHtml(cls.name)}" style="border-color: ${cls.color}" />
-                <div class="hud-hero-info">
-                  <div class="hud-vital-row">
-                    <span class="hud-hero-title" style="color: ${cls.color}">${this.escapeHtml(cls.name.toUpperCase())}</span>
-                    <span class="hud-spec-pill" data-hud="spec" style="display:none;"></span>
-                  </div>
-                  <div class="hud-hearts" data-hud="hearts"></div>
-                  <div class="hud-res-pills">
-                    <span class="hud-res-badge hud-gold" data-hud="gold" title="Gold">${inlineIcon('coin_purse', '#facc15', 17)} 5</span>
-                    <span class="hud-res-badge hud-bomb" data-hud="bombs" title="Goblin Bombs [Q]">${inlineIcon('goblin_bomb', '#fb923c', 17)} 2</span>
-                    <span class="hud-res-badge hud-reroll" data-hud="rerolls" title="Reroll Dice [R]" style="display:none;">${inlineIcon('fate_dice', '#c084fc', 17)} 0</span>
-                    <span class="hud-res-badge" style="color:#38bdf8; display:none;" data-hud="mats" title="Banked Run Reagents"></span>
-                    <span class="hud-res-badge" style="color:#f97316; display:none;" data-hud="ward" title="Elemental Ward">${inlineIcon('arcane_shield', '#f97316', 17)} 0</span>
-                  </div>
-                  <div class="hud-mech-row">
-                    <span class="hud-mech-label" data-hud="mech-label"></span>
-                    <div class="hud-mech-track"><div class="hud-mech-fill" data-hud="mech-fill"></div></div>
-                    <span class="hud-mech-label" data-hud="mech-val"></span>
-                  </div>
-                  <div class="hud-xp-row">
-                    <span class="hud-xp-lv" data-hud="xp-lv">LV.1</span>
-                    <div class="hud-xp-track"><div class="hud-xp-fill" data-hud="xp-fill" style="width:0%"></div></div>
-                    <span class="hud-xp-val" data-hud="xp-val">0/55 XP</span>
-                  </div>
-                  <div class="hud-worldbuff-row" data-hud="world-buffs"></div>
-                </div>
+          <!-- TOP-LEFT: AUTHENTIC BINDING OF ISAAC ACTIVE ITEM + CHARGE BAR + HEARTS -->
+          <div class="isaac-hud-tl">
+            <div class="isaac-active-wrap" data-hud="active-wrap" title="Active Item [E]">
+              <div class="isaac-active-slot-frame">
+                <img class="isaac-active-sprite pixel-art" data-hud="active-icon" src="" alt="" style="display:none;" />
+                <span class="isaac-active-empty" data-hud="active-empty"></span>
+                <span class="isaac-key-corner" data-hud="active-key">E</span>
               </div>
-
-              <div class="hud-room-banner">
-                <div class="hud-floor-label" data-hud="floor">FLOOR I — SHADOWFANG KEEP</div>
-                <div class="hud-room-name" data-hud="room">Entrance</div>
-                <div class="hud-floor-label hud-room-sub" data-hud="room-tag" style="color:#f4d684; opacity:0.92;"></div>
-                <div class="hud-floor-label hud-room-sub" data-hud="event-tag" style="color:#c084fc; display:none;"></div>
-                <div class="hud-floor-label hud-room-sub" data-hud="chal-tag" style="color:#fb923c; display:none;"></div>
-                <div class="hud-timer-pill" data-hud="timer-tag" style="display:none;"></div>
-              </div>
+              <div class="isaac-charge-bar" data-hud="active-charge-bar" style="display:none;"></div>
             </div>
 
-            <div class="hud-right-stack">
-              <div class="hud-minimap" data-hud="minimap"></div>
-              <div class="hud-dps-meter" data-hud="dps-meter" style="display:none;">
-                <div class="dps-head">DETAILS! METER</div>
-                <div class="dps-grid">
-                  <span>DPS <b data-hud="dps-val">0</b></span>
-                  <span>PEAK <b data-hud="dps-peak">0</b></span>
-                  <span>CRIT <b data-hud="dps-crit">0%</b></span>
-                  <span>PARRY <b data-hud="dps-parry">0</b></span>
+            <div class="isaac-hearts-col">
+              <div class="isaac-hearts-grid" data-hud="hearts"></div>
+              <div class="isaac-class-strip">
+                <span class="isaac-class-name" style="color:${cls.color}">${this.escapeHtml(cls.name.toUpperCase())}</span>
+                <span class="isaac-spec-tag" data-hud="spec" style="display:none;"></span>
+                <div class="isaac-mech-mini">
+                  <span class="isaac-mech-lbl" data-hud="mech-label"></span>
+                  <div class="isaac-mech-bar"><div class="isaac-mech-fill" data-hud="mech-fill"></div></div>
+                  <span class="isaac-mech-val" data-hud="mech-val"></span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="boss-bar-wrap" data-hud="boss-wrap" style="display:none;">
-            <div class="boss-bar-label">
+          <!-- LEFT EDGE: AUTHENTIC ISAAC PICKUP COUNTERS + MODE BADGES + FOUND HUD STATS -->
+          <div class="isaac-hud-left-rail">
+            <div class="isaac-pickups">
+              <div class="isaac-pickup-row" title="Gold Coins">
+                ${isaacPickupSvg('coin')}
+                <span class="isaac-pickup-num" data-hud="gold">00</span>
+              </div>
+              <div class="isaac-pickup-row" title="Bombs [Q]">
+                ${isaacPickupSvg('bomb')}
+                <span class="isaac-pickup-num" data-hud="bombs">01</span>
+              </div>
+              <div class="isaac-pickup-row" title="Keys / Reroll Dice [R]">
+                ${isaacPickupSvg('key')}
+                <span class="isaac-pickup-num" data-hud="rerolls">00</span>
+              </div>
+              <div class="isaac-mode-badges" data-hud="mode-badges"></div>
+              <div class="isaac-reagents-mini" data-hud="mats" style="display:none;"></div>
+            </div>
+
+            <div class="isaac-found-hud" data-hud="found-hud">
+              <div class="found-row" data-stat="speed" title="Movement Speed">
+                ${isaacStatIconSvg('speed')}<span class="found-val" data-fval="speed">1.00</span><span class="found-delta" data-fdelta="speed"></span>
+              </div>
+              <div class="found-row" data-stat="tears" title="Tears / Attack Rate">
+                ${isaacStatIconSvg('tears')}<span class="found-val" data-fval="tears">2.73</span><span class="found-delta" data-fdelta="tears"></span>
+              </div>
+              <div class="found-row" data-stat="damage" title="Damage">
+                ${isaacStatIconSvg('damage')}<span class="found-val" data-fval="damage">3.50</span><span class="found-delta" data-fdelta="damage"></span>
+              </div>
+              <div class="found-row" data-stat="range" title="Range">
+                ${isaacStatIconSvg('range')}<span class="found-val" data-fval="range">6.50</span><span class="found-delta" data-fdelta="range"></span>
+              </div>
+              <div class="found-row" data-stat="shot_speed" title="Shot Speed">
+                ${isaacStatIconSvg('shot_speed')}<span class="found-val" data-fval="shot_speed">1.00</span><span class="found-delta" data-fdelta="shot_speed"></span>
+              </div>
+              <div class="found-row" data-stat="luck" title="Luck">
+                ${isaacStatIconSvg('luck')}<span class="found-val" data-fval="luck">0.00</span><span class="found-delta" data-fdelta="luck"></span>
+              </div>
+              <div class="found-row found-deal" data-stat="devil" title="Old God Altar (Devil Deal) Chance">
+                ${isaacStatIconSvg('devil')}<span class="found-val" data-fval="devil">45.0%</span><span class="found-delta" data-fdelta="devil"></span>
+              </div>
+              <div class="found-row found-deal" data-stat="angel" title="Cathedral Lightwell (Angel Deal) Chance">
+                ${isaacStatIconSvg('angel')}<span class="found-val" data-fval="angel">55.0%</span><span class="found-delta" data-fdelta="angel"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- TOP-RIGHT: AUTHENTIC ISAAC MINIMAP + SUBTLE FLOOR META + EXTRA HUD PASSIVE ITEM TRACKER -->
+          <div class="isaac-hud-tr">
+            <div class="isaac-minimap" data-hud="minimap"></div>
+            <div class="isaac-floor-meta">
+              <div class="isaac-floor-title" data-hud="floor">I — SHADOWFANG KEEP</div>
+              <div class="isaac-floor-sub" data-hud="room-tag" style="display:none;"></div>
+              <div class="isaac-floor-timer" data-hud="timer-tag" style="display:none;"></div>
+              <div class="isaac-floor-event" data-hud="event-tag" style="display:none;"></div>
+              <div class="isaac-floor-event isaac-chal" data-hud="chal-tag" style="display:none;"></div>
+            </div>
+            <div class="isaac-dps-mini" data-hud="dps-meter" style="display:none;">
+              <span>DPS <b data-hud="dps-val">0</b></span>
+              <span>PK <b data-hud="dps-peak">0</b></span>
+              <span>CR <b data-hud="dps-crit">0%</b></span>
+              <span>PR <b data-hud="dps-parry">0</b></span>
+            </div>
+            <div class="isaac-extra-hud" data-hud="relics" title="Collected Items (Extra HUD)"></div>
+          </div>
+
+          <!-- BOTTOM-LEFT: COMPACT ISAAC-TRINKET STYLE CLASS SKILL & DASH + ACTIVE BUFFS -->
+          <div class="isaac-hud-bl">
+            <div class="isaac-buff-stack" data-hud="world-buffs"></div>
+            <div class="isaac-trinket-row">
+              <div class="isaac-action-pip" data-hud="skill-wrap" title="${this.escapeHtml(cls.signatureSkill.name)} [SPACE]: ${this.escapeHtml(cls.signatureSkill.description)}">
+                <div class="isaac-action-icon-box" data-hud="skill-box" style="--act-col:${cls.color}">
+                  <span class="skill-icon-slot" data-hud="skill-icon">${renderSkillIconSvg(cls.signatureSkill.iconId ?? 'skill_whirlwind', cls.color, 22)}</span>
+                  <span class="isaac-key-corner">SPC</span>
+                </div>
+                <div class="isaac-action-meta">
+                  <span class="isaac-action-name" data-hud="skill-name" style="color:${cls.color}">${this.escapeHtml(cls.signatureSkill.name)}</span>
+                  <span class="isaac-action-cd" data-hud="skill-cd">READY</span>
+                </div>
+              </div>
+              <div class="isaac-action-pip" data-hud="dash-wrap" title="Dash / Parry [SHIFT]">
+                <div class="isaac-action-icon-box" style="--act-col:#5eead4">
+                  ${wowIcon('dash_wind', '#5eead4', 'sm')}
+                  <span class="isaac-key-corner" data-hud="dash-key">SHF</span>
+                </div>
+                <div class="isaac-action-meta">
+                  <span class="isaac-action-name" data-hud="dash-name" style="color:#5eead4;">DASH</span>
+                  <span class="isaac-action-cd" data-hud="dash-cd">READY</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOTTOM-RIGHT: AUTHENTIC ISAAC CONSUMABLE / PILL / CARD SLOT + PAUSE -->
+          <div class="isaac-hud-br">
+            <div class="isaac-consumable-slot" data-hud="cons-wrap" style="display:none;">
+              <div class="isaac-cons-icon-wrap">
+                ${wowIcon('elixir_vial', '#4ade80', 'sm')}
+                <span class="isaac-key-corner" data-hud="cons-key">C</span>
+              </div>
+              <span class="isaac-cons-name" data-hud="cons-name">POTION</span>
+            </div>
+            <button class="isaac-pause-btn" data-action="pause" title="Pause & Build Inspector [ESC]">${inlineIcon('gear', '#d6d3d1', 16)} ESC</button>
+          </div>
+
+          <!-- BOTTOM-CENTER: AUTHENTIC BINDING OF ISAAC BOSS HEALTH BAR (RED SKULL CAP) -->
+          <div class="isaac-boss-bar-wrap" data-hud="boss-wrap" style="display:none;">
+            <div class="isaac-boss-label">
               <span data-hud="boss-name">BOSS</span>
-              <span data-hud="boss-pct">100%</span>
+              <span class="isaac-boss-pct" data-hud="boss-pct">100%</span>
             </div>
-            <div class="boss-bar-track">
-              <div class="boss-bar-fill" data-hud="boss-fill" style="width:100%"></div>
+            <div class="isaac-boss-bar-shell">
+              <div class="isaac-boss-skull-cap">${isaacBossSkullSvg()}</div>
+              <div class="isaac-boss-track">
+                <div class="isaac-boss-fill" data-hud="boss-fill" style="width:100%"></div>
+              </div>
             </div>
           </div>
 
+          <!-- TOP-CENTER: RARE SPAWN BAR -->
           <div class="rare-bar-wrap" data-hud="rare-wrap" style="display:none;">
             <div class="rare-bar-label">
               <span data-hud="rare-name">★ RARE SPAWN</span>
@@ -1897,58 +2039,16 @@ export class AppController {
             </div>
           </div>
 
-          <div class="hud-bottom">
-            <div>
-              <div class="hud-relic-tray" data-hud="relics"></div>
-              <div class="hud-controls-pill" data-hud="controls-pill">
-                <span><b>WASD</b> MOVE</span>
-                <span><b>SHIFT</b> DASH</span>
-                <span><b>ARROWS/CLICK</b> ATTACK</span>
-                <span><b>F</b> PICK UP/BUY</span>
-                <span><b>Q</b> BOMB</span>
-                <span><b>E</b> TRINKET</span>
-                <span><b>C</b> POTION</span>
-              </div>
-            </div>
-
-            <div class="hud-skill-bar">
-              <div class="hud-trinket-slot hud-icon-slot" data-hud="cons-wrap" style="display:none;">
-                ${wowIcon('elixir_vial', '#4ade80', 'sm')}
-                <div class="hud-slot-copy">
-                  <span class="skill-slot-name" data-hud="cons-name">POTION</span>
-                  <span class="skill-slot-cd" data-hud="cons-cd">READY [C]</span>
-                </div>
-              </div>
-              <div class="hud-trinket-slot hud-icon-slot" data-hud="trinket-wrap" style="display:none;">
-                ${wowIcon('trinket_orb', '#c084fc', 'sm')}
-                <div class="hud-slot-copy">
-                  <span class="skill-slot-name" data-hud="trinket-name">TRINKET</span>
-                  <span class="skill-slot-cd" data-hud="trinket-cd">READY [E]</span>
-                </div>
-              </div>
-              <div class="hud-trinket-slot hud-icon-slot" data-hud="dash-wrap">
-                ${wowIcon('dash_wind', '#5eead4', 'sm')}
-                <div class="hud-slot-copy">
-                  <span class="skill-slot-name" data-hud="dash-name" style="color:#5eead4;">DASH</span>
-                  <span class="skill-slot-cd" data-hud="dash-cd">READY [SHIFT]</span>
-                </div>
-              </div>
-              <div class="skill-slot hud-icon-slot">
-                ${wowIcon('star_skill', cls.color, 'sm')}
-                <div class="hud-slot-copy">
-                  <span class="skill-slot-name" data-hud="skill-name">${this.escapeHtml(cls.signatureSkill.name)}</span>
-                  <span class="skill-slot-cd" data-hud="skill-cd">READY [SPACE]</span>
-                </div>
-              </div>
-              <button class="hud-pause-btn" data-action="pause" title="Pause & Build Inspector [ESC]">${inlineIcon('gear', '#f0b849', 18)} ESC</button>
-            </div>
+          <!-- UPPER-CENTER: AUTHENTIC ISAAC TATTERED SCROLL STREAK BANNER -->
+          <div class="isaac-streak-banner" data-hud="relic-toast" style="display:none;">
+            <div class="isaac-streak-title" data-hud="streak-title"></div>
+            <div class="isaac-streak-sub" data-hud="streak-sub"></div>
           </div>
-
-          <div data-hud="relic-toast" style="display:none; position:absolute; top:162px; left:50%; transform:translateX(-50%); z-index:8; padding:11px 22px; background:rgba(12,15,24,0.95); border:2px solid #f4d684; font-family:var(--font-display); font-size:17px; font-weight:700; color:#fef08a; pointer-events:none; white-space:nowrap;"></div>
 
           <div class="boss-phase-banner" data-hud="boss-phase" style="display:none;"></div>
 
-          <div class="item-hover-tooltip" data-hud="item-tooltip" style="display:none;"></div>
+          <!-- EXTERNAL ITEM DESCRIPTIONS (EID) STYLE HOVER TOOLTIP -->
+          <div class="item-hover-tooltip isaac-eid-tooltip" data-hud="item-tooltip" style="display:none;"></div>
 
           <div class="boss-vs-overlay" data-hud="boss-vs" style="display:none;"></div>
           <div class="modal-backdrop" data-hud="modal" style="display:none;"></div>
@@ -1956,23 +2056,20 @@ export class AppController {
       </div>
     `;
 
+    const stageWrapEl = this.root.querySelector<HTMLElement>('.game-stage-wrap')!;
     const canvas = this.root.querySelector<HTMLCanvasElement>('.game-canvas')!;
     const heartsEl = this.root.querySelector<HTMLElement>('[data-hud="hearts"]')!;
     const goldEl = this.root.querySelector<HTMLElement>('[data-hud="gold"]')!;
     const bombsEl = this.root.querySelector<HTMLElement>('[data-hud="bombs"]')!;
     const rerollsEl = this.root.querySelector<HTMLElement>('[data-hud="rerolls"]')!;
+    const modeBadgesEl = this.root.querySelector<HTMLElement>('[data-hud="mode-badges"]')!;
     const matsEl = this.root.querySelector<HTMLElement>('[data-hud="mats"]')!;
-    const wardEl = this.root.querySelector<HTMLElement>('[data-hud="ward"]')!;
     const worldBuffsEl = this.root.querySelector<HTMLElement>('[data-hud="world-buffs"]')!;
     const specEl = this.root.querySelector<HTMLElement>('[data-hud="spec"]')!;
     const mechLabelEl = this.root.querySelector<HTMLElement>('[data-hud="mech-label"]')!;
     const mechFillEl = this.root.querySelector<HTMLElement>('[data-hud="mech-fill"]')!;
     const mechValEl = this.root.querySelector<HTMLElement>('[data-hud="mech-val"]')!;
-    const xpLvEl = this.root.querySelector<HTMLElement>('[data-hud="xp-lv"]')!;
-    const xpFillEl = this.root.querySelector<HTMLElement>('[data-hud="xp-fill"]')!;
-    const xpValEl = this.root.querySelector<HTMLElement>('[data-hud="xp-val"]')!;
     const floorEl = this.root.querySelector<HTMLElement>('[data-hud="floor"]')!;
-    const roomEl = this.root.querySelector<HTMLElement>('[data-hud="room"]')!;
     const roomTagEl = this.root.querySelector<HTMLElement>('[data-hud="room-tag"]')!;
     const eventTagEl = this.root.querySelector<HTMLElement>('[data-hud="event-tag"]')!;
     const chalTagEl = this.root.querySelector<HTMLElement>('[data-hud="chal-tag"]')!;
@@ -1993,27 +2090,50 @@ export class AppController {
     const rareFillEl = this.root.querySelector<HTMLElement>('[data-hud="rare-fill"]')!;
     const consWrap = this.root.querySelector<HTMLElement>('[data-hud="cons-wrap"]')!;
     const consName = this.root.querySelector<HTMLElement>('[data-hud="cons-name"]')!;
-    const consCd = this.root.querySelector<HTMLElement>('[data-hud="cons-cd"]')!;
-    const trinketWrap = this.root.querySelector<HTMLElement>('[data-hud="trinket-wrap"]')!;
-    const trinketName = this.root.querySelector<HTMLElement>('[data-hud="trinket-name"]')!;
-    const trinketCd = this.root.querySelector<HTMLElement>('[data-hud="trinket-cd"]')!;
+    const consKeyEl = this.root.querySelector<HTMLElement>('[data-hud="cons-key"]')!;
+    const activeWrap = this.root.querySelector<HTMLElement>('[data-hud="active-wrap"]')!;
+    const activeIconEl = this.root.querySelector<HTMLImageElement>('[data-hud="active-icon"]')!;
+    const activeEmptyEl = this.root.querySelector<HTMLElement>('[data-hud="active-empty"]')!;
+    const activeKeyEl = this.root.querySelector<HTMLElement>('[data-hud="active-key"]')!;
+    const activeChargeBarEl = this.root.querySelector<HTMLElement>('[data-hud="active-charge-bar"]')!;
+    const dashKeyEl = this.root.querySelector<HTMLElement>('[data-hud="dash-key"]')!;
     const dashNameEl = this.root.querySelector<HTMLElement>('[data-hud="dash-name"]')!;
     const dashCdEl = this.root.querySelector<HTMLElement>('[data-hud="dash-cd"]')!;
+    const skillWrapEl = this.root.querySelector<HTMLElement>('[data-hud="skill-wrap"]')!;
+    const skillBoxEl = this.root.querySelector<HTMLElement>('[data-hud="skill-box"]')!;
+    const skillIconEl = this.root.querySelector<HTMLElement>('[data-hud="skill-icon"]')!;
     const skillNameEl = this.root.querySelector<HTMLElement>('[data-hud="skill-name"]')!;
     const skillCdEl = this.root.querySelector<HTMLElement>('[data-hud="skill-cd"]')!;
-    const controlsPillEl = this.root.querySelector<HTMLElement>('[data-hud="controls-pill"]')!;
     const relicsEl = this.root.querySelector<HTMLElement>('[data-hud="relics"]')!;
     const relicToastEl = this.root.querySelector<HTMLElement>('[data-hud="relic-toast"]')!;
+    const streakTitleEl = this.root.querySelector<HTMLElement>('[data-hud="streak-title"]')!;
+    const streakSubEl = this.root.querySelector<HTMLElement>('[data-hud="streak-sub"]')!;
     const bossPhaseEl = this.root.querySelector<HTMLElement>('[data-hud="boss-phase"]')!;
     const itemTooltipEl = this.root.querySelector<HTMLElement>('[data-hud="item-tooltip"]')!;
     const bossVsEl = this.root.querySelector<HTMLElement>('[data-hud="boss-vs"]')!;
     const modalEl = this.root.querySelector<HTMLElement>('[data-hud="modal"]')!;
+
+    const foundKeys = ['speed', 'tears', 'damage', 'range', 'shot_speed', 'luck', 'devil', 'angel'] as const;
+    type FoundKey = (typeof foundKeys)[number];
+    const foundValEls = Object.fromEntries(
+      foundKeys.map((k) => [k, this.root.querySelector<HTMLElement>(`[data-fval="${k}"]`)!])
+    ) as Record<FoundKey, HTMLElement>;
+    const foundDeltaEls = Object.fromEntries(
+      foundKeys.map((k) => [k, this.root.querySelector<HTMLElement>(`[data-fdelta="${k}"]`)!])
+    ) as Record<FoundKey, HTMLElement>;
+    const prevFound: Partial<Record<FoundKey, number>> = {};
+    const deltaClearTimers: Partial<Record<FoundKey, number>> = {};
 
     let lastOutcome: HudSnapshot['outcome'] = 'playing';
     let lastPauseRelicCount = -1;
     let lastBossIntroKey = '';
     let lastBossPhaseKey = '';
     let lastTooltipKey = '';
+    let lastHeartsKey = '';
+    let lastMinimapKey = '';
+    let lastExtraHudKey = '';
+    let lastBannerText = '';
+    let lastSkillKey = `${cls.signatureSkill.iconId ?? ''}|${cls.color}|${cls.signatureSkill.name}`;
 
     this.root.querySelector('[data-action="pause"]')?.addEventListener('click', () => this.engine?.togglePause());
     bossVsEl.addEventListener('click', () => this.engine?.dismissBossIntro());
@@ -2028,68 +2148,135 @@ export class AppController {
     });
 
     const updateHud = (snap: HudSnapshot) => {
-      const totalRed = Math.ceil(snap.maxHp / 2);
-      let heartMarkup = '';
-      for (let i = 0; i < totalRed; i++) {
-        const val = snap.hp - i * 2;
-        if (val >= 2) heartMarkup += '<span class="heart-full">♥</span>';
-        else if (val === 1) heartMarkup += '<span class="heart-half">♥</span>';
-        else heartMarkup += '<span class="heart-empty">♥</span>';
+      // 1. Authentic Isaac Pixel-Art Hearts Grid (Red Full/Half/Empty + Blue Soul + Obsidian Black + Holy Mantle outline)
+      const heartsKey = `${snap.hp}|${snap.maxHp}|${snap.soulHp}|${snap.blackHeartCount}|${snap.hasHolyMantle ? 1 : 0}`;
+      if (heartsKey !== lastHeartsKey) {
+        lastHeartsKey = heartsKey;
+        const heartKinds: Parameters<typeof isaacHeartSvg>[0][] = [];
+        const totalRed = Math.ceil(snap.maxHp / 2);
+        for (let i = 0; i < totalRed; i++) {
+          const val = snap.hp - i * 2;
+          if (val >= 2) heartKinds.push('red_full');
+          else if (val === 1) heartKinds.push('red_half');
+          else heartKinds.push('red_empty');
+        }
+        const totalSoulContainers = Math.ceil(snap.soulHp / 2);
+        const blackContainers = Math.min(totalSoulContainers, Math.max(0, snap.blackHeartCount));
+        const blueContainers = Math.max(0, totalSoulContainers - blackContainers);
+        let soulLeft = snap.soulHp;
+        for (let i = 0; i < blueContainers; i++) {
+          heartKinds.push(soulLeft >= 2 ? 'soul_full' : 'soul_half');
+          soulLeft = Math.max(0, soulLeft - 2);
+        }
+        for (let i = 0; i < blackContainers; i++) {
+          heartKinds.push(soulLeft >= 2 ? 'black_full' : 'black_half');
+          soulLeft = Math.max(0, soulLeft - 2);
+        }
+        heartsEl.innerHTML = heartKinds
+          .map((kind, idx) => isaacHeartSvg(kind, snap.hasHolyMantle && idx === heartKinds.length - 1))
+          .join('');
       }
-      for (let i = 0; i < Math.ceil(snap.soulHp / 2); i++) {
-        heartMarkup += '<span class="heart-soul">♥</span>';
-      }
-      heartsEl.innerHTML = heartMarkup;
-      goldEl.innerHTML = `${inlineIcon('coin_purse', '#facc15', 17)} ${snap.gold}`;
-      bombsEl.innerHTML = `${inlineIcon('goblin_bomb', '#fb923c', 17)} ${snap.bombs}`;
-      if (snap.rerolls > 0) {
-        rerollsEl.style.display = 'inline-flex';
-        rerollsEl.innerHTML = `${inlineIcon('fate_dice', '#c084fc', 17)} ${snap.rerolls}`;
+
+      // 2. Top-Left Isaac Active Item Slot + Segmented Green Charge Bar
+      activeKeyEl.textContent = snap.keyLabels.trinket;
+      if (snap.trinketName) {
+        activeWrap.classList.remove('empty');
+        activeWrap.title = `${snap.trinketName} [${snap.keyLabels.trinket}]`;
+        activeEmptyEl.style.display = 'none';
+        activeIconEl.style.display = 'block';
+        if (snap.activeItemIcon && activeIconEl.src !== snap.activeItemIcon) {
+          activeIconEl.src = snap.activeItemIcon;
+        }
+        const isTimed = snap.activeTimedPct !== null;
+        const isInstantOrOneTime = snap.activeIsInstant || snap.activeOneTime;
+        const ready = isInstantOrOneTime
+          ? true
+          : isTimed
+          ? (snap.activeTimedPct ?? 0) >= 0.99
+          : snap.trinketCharge >= snap.trinketMaxCharge;
+        activeWrap.classList.toggle('active-ready', ready);
+        activeChargeBarEl.style.display = 'flex';
+        if (isInstantOrOneTime) {
+          activeChargeBarEl.innerHTML = `<div class="isaac-charge-fill ${snap.activeOneTime ? 'onetime' : 'ready'}" style="height:100%"></div>`;
+        } else if (isTimed) {
+          const pct = Math.round((snap.activeTimedPct ?? 0) * 100);
+          activeChargeBarEl.innerHTML = `<div class="isaac-charge-fill ${ready ? 'ready' : ''}" style="height:${pct}%"></div>`;
+        } else {
+          const maxPips = Math.max(1, snap.trinketMaxCharge);
+          activeChargeBarEl.innerHTML = Array.from({ length: maxPips }, (_, i) => {
+            const filled = maxPips - 1 - i < snap.trinketCharge;
+            return `<span class="isaac-charge-pip ${filled ? (ready ? 'ready' : 'filled') : ''}"></span>`;
+          }).join('');
+        }
       } else {
-        rerollsEl.style.display = 'none';
+        activeWrap.classList.add('empty');
+        activeWrap.classList.remove('active-ready');
+        activeWrap.title = `Empty Active Item Slot [${snap.keyLabels.trinket}]`;
+        activeIconEl.style.display = 'none';
+        activeEmptyEl.style.display = 'block';
+        activeChargeBarEl.style.display = 'none';
       }
+
+      // 3. Left-Rail Isaac Pickup Counters (2-digit zero-padded like Binding of Isaac!)
+      goldEl.textContent = String(Math.min(999, Math.max(0, snap.gold))).padStart(2, '0');
+      bombsEl.textContent = String(Math.min(99, Math.max(0, snap.bombs))).padStart(2, '0');
+      rerollsEl.textContent = String(Math.min(99, Math.max(0, snap.rerolls))).padStart(2, '0');
+
+      const badges: string[] = [];
+      if (snap.difficulty === 'heroic' || snap.difficulty === 'mythic') {
+        badges.push(`<span class="isaac-mode-badge" title="${this.escapeHtml(snap.difficultyLabel)}">${isaacPickupSvg('hard_mode')}</span>`);
+      }
+      if (snap.difficulty === 'boss_rush' || snap.bossRushWaveInfo) {
+        badges.push(`<span class="isaac-mode-badge" title="Boss Rush">${isaacPickupSvg('boss_rush')}</span>`);
+      }
+      if (snap.curses.length > 0) {
+        badges.push(`<span class="isaac-mode-badge" title="Curses: ${this.escapeHtml(snap.curses.join(', '))}">${isaacPickupSvg('curse')}</span>`);
+      }
+      modeBadgesEl.innerHTML = badges.join('');
+
       const r = snap.runReagents;
       const haulParts: string[] = [];
-      if (r.thoriumOre > 0) haulParts.push(`<span class="hud-reagent-mini" style="color:#38bdf8">${inlineIcon('ore_chunk', '#38bdf8', 15)}${r.thoriumOre}</span>`);
-      if (r.blackLotus > 0) haulParts.push(`<span class="hud-reagent-mini" style="color:#4ade80">${inlineIcon('black_lotus', '#4ade80', 15)}${r.blackLotus}</span>`);
-      if (r.arcaneDust > 0) haulParts.push(`<span class="hud-reagent-mini" style="color:#c084fc">${inlineIcon('arcane_dust', '#c084fc', 15)}${r.arcaneDust}</span>`);
+      if (r.thoriumOre > 0) haulParts.push(`<span style="color:#38bdf8">${inlineIcon('ore_chunk', '#38bdf8', 12)}${r.thoriumOre}</span>`);
+      if (r.blackLotus > 0) haulParts.push(`<span style="color:#4ade80">${inlineIcon('black_lotus', '#4ade80', 12)}${r.blackLotus}</span>`);
+      if (r.arcaneDust > 0) haulParts.push(`<span style="color:#c084fc">${inlineIcon('arcane_dust', '#c084fc', 12)}${r.arcaneDust}</span>`);
       if (haulParts.length > 0) {
-        matsEl.style.display = 'inline-flex';
+        matsEl.style.display = 'flex';
         matsEl.innerHTML = haulParts.join('');
       } else {
         matsEl.style.display = 'none';
       }
-      if (snap.absorbCharges > 0) {
-        wardEl.style.display = 'inline-flex';
-        wardEl.innerHTML = `${inlineIcon('arcane_shield', '#f97316', 17)} ${snap.absorbCharges}`;
-      } else {
-        wardEl.style.display = 'none';
-      }
-      const wbChips: string[] = [];
-      for (const wb of snap.worldBuffs) {
-        wbChips.push(`<span class="hud-wb-chip" style="color:${wb.color}">${this.escapeHtml(wb.shortName)} (${wb.hitsLeft})</span>`);
-      }
-      if (snap.enchantName) {
-        wbChips.push(`<span class="hud-wb-chip" style="color:${snap.enchantColor}">${this.escapeHtml(snap.enchantName.replace('Enchant: ', ''))}</span>`);
-      }
-      if (snap.saygeFortune) {
-        wbChips.push(`<span class="hud-wb-chip" style="color:${snap.saygeFortune.color}">✦ SAYGE</span>`);
-      }
-      if (snap.darkmoonDeckForged) {
-        wbChips.push(`<span class="hud-wb-chip" style="color:#facc15">★ DARKMOON DECK</span>`);
-      } else if (snap.darkmoonCards > 0) {
-        wbChips.push(`<span class="hud-wb-chip" style="color:#c084fc">DM CARD ${snap.darkmoonCards}/2</span>`);
-      }
-      if (snap.forgedArtifact) {
-        wbChips.push(`<span class="hud-wb-chip" style="color:${snap.forgedArtifact.color}">★ ${this.escapeHtml(snap.forgedArtifact.shortName.toUpperCase())}</span>`);
-      } else if (snap.artifactQuest) {
-        wbChips.push(`<span class="hud-wb-chip" style="color:${snap.artifactQuest.color}">QUEST 1/2: ${this.escapeHtml(snap.artifactQuest.name.toUpperCase())}</span>`);
-      }
-      if (snap.cheatDeathCharges > 0) {
-        wbChips.push(`<span class="hud-wb-chip" style="color:#c084fc">REVIVE x${snap.cheatDeathCharges}</span>`);
-      }
-      worldBuffsEl.innerHTML = wbChips.join('');
 
+      // 4. Authentic Binding of Isaac: Repentance Found HUD Stat Column + Live Green/Red Deltas!
+      const currentFound: Record<FoundKey, number> = {
+        speed: snap.liveStats.speedIsaac,
+        tears: snap.liveStats.tears,
+        damage: snap.liveStats.damageExact,
+        range: snap.liveStats.rangeIsaac,
+        shot_speed: snap.liveStats.shotSpeed,
+        luck: snap.liveStats.luck,
+        devil: snap.liveStats.devilChancePct,
+        angel: snap.liveStats.angelChancePct,
+      };
+      for (const k of foundKeys) {
+        const val = currentFound[k];
+        const isPct = k === 'devil' || k === 'angel';
+        foundValEls[k].textContent = isPct ? `${val.toFixed(1)}%` : val.toFixed(2);
+        const prev = prevFound[k];
+        if (prev !== undefined && Math.abs(val - prev) >= (isPct ? 0.5 : 0.02)) {
+          const diff = val - prev;
+          const dEl = foundDeltaEls[k];
+          dEl.textContent = `${diff > 0 ? '+' : ''}${isPct ? `${diff.toFixed(1)}%` : diff.toFixed(2)}`;
+          dEl.className = `found-delta show ${diff > 0 ? 'up' : 'down'}`;
+          if (deltaClearTimers[k]) window.clearTimeout(deltaClearTimers[k]);
+          deltaClearTimers[k] = window.setTimeout(() => {
+            dEl.className = 'found-delta';
+            dEl.textContent = '';
+          }, 2600);
+        }
+        prevFound[k] = val;
+      }
+
+      // 5. Compact Class / Spec & Mechanic Hairline under Hearts
       if (snap.specName && snap.specColor) {
         specEl.style.display = 'inline';
         specEl.textContent = snap.specName.toUpperCase();
@@ -2097,30 +2284,105 @@ export class AppController {
       } else {
         specEl.style.display = 'none';
       }
-
       mechLabelEl.textContent = snap.mechanicLabel;
       mechValEl.textContent = snap.mechanicValue;
       mechFillEl.style.width = `${Math.max(0, Math.min(100, snap.mechanicPct))}%`;
       mechFillEl.style.background = snap.mechanicColor;
 
-      xpLvEl.textContent = `LV.${snap.level}`;
-      const xpPct = snap.level >= 10 ? 100 : Math.min(100, Math.round((snap.xp / Math.max(1, snap.xpToNext)) * 100));
-      xpFillEl.style.width = `${xpPct}%`;
-      xpValEl.textContent = snap.level >= 10 ? 'MAX LV' : `${snap.xp}/${snap.xpToNext}`;
+      // 6. Subtle Buff / Enchant / Artifact Mini Chips (Bottom-Left above Skill/Dash)
+      const wbChips: string[] = [];
+      for (const wb of snap.worldBuffs) {
+        wbChips.push(`<span class="isaac-buff-chip" style="color:${wb.color}">${this.escapeHtml(wb.shortName)} (${wb.hitsLeft})</span>`);
+      }
+      if (snap.enchantName) {
+        wbChips.push(`<span class="isaac-buff-chip" style="color:${snap.enchantColor}">${this.escapeHtml(snap.enchantName.replace('Enchant: ', ''))}</span>`);
+      }
+      if (snap.saygeFortune) {
+        wbChips.push(`<span class="isaac-buff-chip" style="color:${snap.saygeFortune.color}">✦ SAYGE</span>`);
+      }
+      if (snap.darkmoonDeckForged) {
+        wbChips.push(`<span class="isaac-buff-chip" style="color:#facc15">★ DARKMOON DECK</span>`);
+      } else if (snap.darkmoonCards > 0) {
+        wbChips.push(`<span class="isaac-buff-chip" style="color:#c084fc">DM CARD ${snap.darkmoonCards}/2</span>`);
+      }
+      if (snap.forgedArtifact) {
+        wbChips.push(`<span class="isaac-buff-chip" style="color:${snap.forgedArtifact.color}">★ ${this.escapeHtml(snap.forgedArtifact.shortName.toUpperCase())}</span>`);
+      } else if (snap.artifactQuest) {
+        wbChips.push(`<span class="isaac-buff-chip" style="color:${snap.artifactQuest.color}">QUEST 1/2: ${this.escapeHtml(snap.artifactQuest.name.toUpperCase())}</span>`);
+      }
+      if (snap.cheatDeathCharges > 0) {
+        wbChips.push(`<span class="isaac-buff-chip" style="color:#c084fc">REVIVE ×${snap.cheatDeathCharges}</span>`);
+      }
+      worldBuffsEl.innerHTML = wbChips.join('');
 
-      floorEl.textContent = `${snap.floorLabel}${snap.difficultyLabel !== 'NORMAL' ? ` · ${snap.difficultyLabel}` : ''}`;
-      roomEl.textContent = snap.roomName;
-      roomTagEl.textContent = snap.roomSubTag;
-      roomTagEl.style.display = snap.roomSubTag ? 'block' : 'none';
+      // 7. Top-Right Authentic Isaac Minimap (with in-cell room icons & one-click Fast-Travel!)
+      const showMap =
+        saveStore.getData().settings.showMinimap &&
+        !snap.curses.includes('NO MAP') &&
+        !snap.isTrainingMode;
+      minimapEl.style.display = showMap ? 'grid' : 'none';
+      if (showMap) {
+        const mmKey =
+          `${snap.canFastTravel ? 1 : 0}|` +
+          snap.minimap
+            .map(
+              (c) =>
+                `${c.gx},${c.gy},${c.known ? 1 : 0}${c.visited ? 1 : 0}${c.cleared ? 1 : 0}${c.current ? 1 : 0}${c.kind},${c.shape},${c.mergeN ? 1 : 0}${c.mergeS ? 1 : 0}${c.mergeE ? 1 : 0}${c.mergeW ? 1 : 0}`
+            )
+            .join(';');
+        if (mmKey !== lastMinimapKey) {
+          lastMinimapKey = mmKey;
+          const byCoord = new Map(snap.minimap.map((c) => [`${c.gx},${c.gy}`, c]));
+          const badgeKinds = new Set<IsaacRoomBadgeId>(['boss', 'treasure', 'shop', 'secret', 'cursed', 'observatory', 'event']);
+          let mmHtml = '';
+          for (let y = 0; y < GRID_SIZE; y++) {
+            for (let x = 0; x < GRID_SIZE; x++) {
+              const cell = byCoord.get(`${x},${y}`);
+              if (!cell || !cell.known) {
+                mmHtml += '<div class="imm-cell"></div>';
+              } else {
+                const clsList = ['imm-cell'];
+                if (cell.current) clsList.push('current');
+                else if (cell.visited) clsList.push('visited');
+                else clsList.push('known');
+                if (cell.mergeN) clsList.push('merge-n');
+                if (cell.mergeS) clsList.push('merge-s');
+                if (cell.mergeE) clsList.push('merge-e');
+                if (cell.mergeW) clsList.push('merge-w');
+                if (cell.shape === 'narrow_h') clsList.push('narrow-h');
+                if (cell.shape === 'narrow_v') clsList.push('narrow-v');
+                const clickable = snap.canFastTravel && cell.visited && cell.cleared && !cell.current;
+                if (clickable) clsList.push('fast-travel');
+                const badgeHtml = badgeKinds.has(cell.kind as IsaacRoomBadgeId)
+                  ? isaacRoomBadgeSvg(cell.kind as IsaacRoomBadgeId)
+                  : '';
+                mmHtml += clickable
+                  ? `<div class="${clsList.join(' ')}" data-mm-gx="${x}" data-mm-gy="${y}" title="Click to Fast-Travel">${badgeHtml}</div>`
+                  : `<div class="${clsList.join(' ')}">${badgeHtml}</div>`;
+              }
+            }
+          }
+          minimapEl.innerHTML = mmHtml;
+        }
+      }
+
+      // Floor / Timer Meta directly under Minimap
+      floorEl.textContent = snap.floorLabel.replace(/^FLOOR /, '');
+      if (snap.roomSubTag) {
+        roomTagEl.style.display = 'block';
+        roomTagEl.textContent = snap.roomSubTag;
+      } else {
+        roomTagEl.style.display = 'none';
+      }
       if (snap.floorEventLabel) {
         eventTagEl.style.display = 'block';
-        eventTagEl.textContent = `EVENT: ${snap.floorEventLabel}`;
+        eventTagEl.textContent = snap.floorEventLabel;
       } else {
         eventTagEl.style.display = 'none';
       }
       if (snap.challengeName) {
         chalTagEl.style.display = 'block';
-        chalTagEl.textContent = `TRIAL: ${snap.challengeName.toUpperCase()}`;
+        chalTagEl.textContent = snap.challengeName.toUpperCase();
       } else {
         chalTagEl.style.display = 'none';
       }
@@ -2130,60 +2392,25 @@ export class AppController {
         const mmss = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
         timerTagEl.style.display = 'block';
         if (snap.bossRushWaveInfo) {
-          timerTagEl.className = 'hud-timer-pill rush-ready';
-          timerTagEl.textContent = `★ GURUBASHI ${snap.bossRushWaveInfo} · ${mmss}`;
+          timerTagEl.className = 'isaac-floor-timer rush-ready';
+          timerTagEl.textContent = `${snap.bossRushWaveInfo} · ${mmss}`;
         } else if (snap.bossRushEligible) {
           const rem = Math.max(0, 480 - snap.runElapsedSec);
           const rm = Math.floor(rem / 60);
           const rs = rem % 60;
-          timerTagEl.className = 'hud-timer-pill rush-ready';
-          timerTagEl.textContent = `${snap.loopCount > 0 ? `LOOP +${snap.loopCount} · ` : ''}BOSS RUSH GATE: ${String(rm).padStart(2, '0')}:${String(rs).padStart(2, '0')}`;
+          timerTagEl.className = 'isaac-floor-timer rush-ready';
+          timerTagEl.textContent = `RUSH ${String(rm).padStart(2, '0')}:${String(rs).padStart(2, '0')}`;
         } else {
-          timerTagEl.className = 'hud-timer-pill';
-          timerTagEl.textContent = `${snap.loopCount > 0 ? `MAW LOOP +${snap.loopCount} · ` : ''}TIME ${mmss}`;
+          timerTagEl.className = 'isaac-floor-timer';
+          timerTagEl.textContent = `${snap.loopCount > 0 ? `+${snap.loopCount} · ` : ''}${mmss}`;
         }
       } else {
         timerTagEl.style.display = 'none';
       }
 
-      // 7x7 Minimap with One-Click Fast-Travel on cleared visited rooms (sealed by NO MAP curse!)
-      const showMap =
-        saveStore.getData().settings.showMinimap &&
-        !snap.curses.includes('NO MAP') &&
-        !snap.isTrainingMode;
-      minimapEl.style.display = showMap ? 'grid' : 'none';
-      if (showMap) {
-        const byCoord = new Map(snap.minimap.map((c) => [`${c.gx},${c.gy}`, c]));
-        let mmHtml = '';
-        for (let y = 0; y < GRID_SIZE; y++) {
-          for (let x = 0; x < GRID_SIZE; x++) {
-            const cell = byCoord.get(`${x},${y}`);
-            if (!cell || !cell.known) mmHtml += '<div class="mm-cell"></div>';
-            else {
-              const clsList = ['mm-cell'];
-              if (cell.current) clsList.push('current');
-              else if (cell.kind === 'boss') clsList.push('boss');
-              else if (cell.kind === 'treasure') clsList.push('treasure');
-              else if (cell.kind === 'shop') clsList.push('shop');
-              else if (cell.kind === 'cursed') clsList.push('cursed');
-              else if (cell.kind === 'secret') clsList.push('secret');
-              else if (cell.kind === 'event') clsList.push('event');
-              else if (cell.visited) clsList.push('visited');
-              else clsList.push('known');
-              const clickable = snap.canFastTravel && cell.visited && cell.cleared && !cell.current;
-              if (clickable) clsList.push('fast-travel');
-              mmHtml += clickable
-                ? `<div class="${clsList.join(' ')}" data-mm-gx="${x}" data-mm-gy="${y}" title="Click to Fast-Travel"></div>`
-                : `<div class="${clsList.join(' ')}"></div>`;
-            }
-          }
-        }
-        minimapEl.innerHTML = mmHtml;
-      }
-
-      // Live Details! Combat DPS Meter
+      // Optional Details! DPS Mini Readout (toggled via Settings)
       const showDps = saveStore.getData().settings.showDpsMeter || snap.isTrainingMode;
-      dpsMeterEl.style.display = showDps ? 'flex' : 'none';
+      dpsMeterEl.style.display = showDps ? 'grid' : 'none';
       if (showDps) {
         dpsValEl.textContent = `${snap.dpsMetrics.dps}`;
         dpsPeakEl.textContent = `${snap.dpsMetrics.peakCrit}`;
@@ -2191,9 +2418,32 @@ export class AppController {
         dpsParryEl.textContent = `${snap.dpsMetrics.parries}`;
       }
 
-      if (snap.bossMaxHp > 0 && snap.bossHp > 0) {
-        bossWrap.style.display = 'block';
-        bossName.textContent = `${snap.bossName} — ${snap.bossSubtitle}`;
+      // 8. Right-Edge Authentic Binding of Isaac "Extra HUD" Floating Passive Item Sprite Tracker!
+      const extraKey = snap.collectedRelics.map((r) => r.id).join(',');
+      if (extraKey !== lastExtraHudKey) {
+        lastExtraHudKey = extraKey;
+        const maxShown = 16;
+        const recent = snap.collectedRelics.slice(-maxShown);
+        const hiddenCount = Math.max(0, snap.collectedRelics.length - maxShown);
+        relicsEl.innerHTML =
+          recent
+            .map((r) => {
+              const def = getRelicById(r.id);
+              const src = def ? getRelicIconDataUrl(def) : '';
+              return src
+                ? `<img class="isaac-extra-icon pixel-art" src="${src}" alt="${this.escapeHtml(r.name)}" title="${this.escapeHtml(r.name)} — ${this.escapeHtml(r.summary)}" />`
+                : '';
+            })
+            .join('') +
+          (hiddenCount > 0 ? `<span class="isaac-extra-more">+${hiddenCount}</span>` : '');
+      }
+
+      // 9. Bottom-Center Authentic Isaac Boss Health Bar (with Crimson Skull Cap!)
+      const isBossFight = snap.bossMaxHp > 0 && snap.bossHp > 0;
+      stageWrapEl.classList.toggle('boss-fight-active', isBossFight);
+      if (isBossFight) {
+        bossWrap.style.display = 'flex';
+        bossName.textContent = snap.bossName;
         const pct = Math.max(0, Math.round((snap.bossHp / snap.bossMaxHp) * 100));
         bossPct.textContent = `${pct}%`;
         bossFill.style.width = `${pct}%`;
@@ -2203,7 +2453,7 @@ export class AppController {
 
       if (snap.rareMaxHp > 0 && snap.rareHp > 0) {
         rareWrap.style.display = 'block';
-        rareNameEl.textContent = `★ SILVER-DRAGON RARE: ${snap.rareName}${snap.rareSubtitle ? ` — ${snap.rareSubtitle}` : ''}`;
+        rareNameEl.textContent = `★ ${snap.rareName}`;
         const rPct = Math.max(0, Math.round((snap.rareHp / snap.rareMaxHp) * 100));
         rarePctEl.textContent = `${rPct}%`;
         rareFillEl.style.width = `${rPct}%`;
@@ -2211,7 +2461,7 @@ export class AppController {
         rareWrap.style.display = 'none';
       }
 
-      // Boss VS Splash Card with Boss Portrait!
+      // 10. Boss VS Splash Card with Boss Portrait!
       const introKey = snap.bossIntro ? snap.bossIntro.bossName : '';
       if (introKey !== lastBossIntroKey) {
         lastBossIntroKey = introKey;
@@ -2240,7 +2490,7 @@ export class AppController {
         }
       }
 
-      // WoW-style Floating Item Hover / Proximity Tooltip!
+      // 11. External Item Descriptions (EID) Style Hover / Proximity Tooltip (Hidden in Combat!)
       const tip = snap.hoveredItem;
       const tipKey = tip
         ? `${tip.id}|${tip.inRange}|${tip.canAfford}|${tip.tierSet?.ownedCount ?? -1}|${tip.actionHint}`
@@ -2248,49 +2498,55 @@ export class AppController {
       if (tipKey !== lastTooltipKey) {
         lastTooltipKey = tipKey;
         if (tip) {
-          const clampedX = Math.max(20, Math.min(80, tip.stageXPct));
-          const showAbove = tip.stageYPct > 48;
           itemTooltipEl.style.display = 'flex';
-          itemTooltipEl.style.left = `${clampedX}%`;
-          if (showAbove) {
-            itemTooltipEl.style.top = 'auto';
-            itemTooltipEl.style.bottom = `${Math.min(84, 100 - tip.stageYPct + 11)}%`;
-          } else {
-            itemTooltipEl.style.bottom = 'auto';
-            itemTooltipEl.style.top = `${Math.min(72, tip.stageYPct + 11)}%`;
-          }
           itemTooltipEl.style.setProperty('--tip-color', tip.color);
 
-          const tierHtml = tip.tierSet
-            ? `
-              <div class="tip-tier-box" style="--tier-col:${tip.tierSet.color}">
-                <div class="tip-tier-head">
-                  <span>TIER SET: ${this.escapeHtml(tip.tierSet.name)}</span>
-                  <strong>${tip.tierSet.ownedCount}/${tip.tierSet.needed}</strong>
-                </div>
-                <div class="tip-tier-bonus">
-                  <span style="color:${tip.tierSet.ownedCount + (tip.tierSet.alreadyOwned ? 0 : 1) >= tip.tierSet.needed ? '#4ade80' : '#cbd5e1'}">
-                    (${tip.tierSet.needed}) Set — ${this.escapeHtml(tip.tierSet.bonusName)}:
-                  </span>
-                  ${renderQualitativeHtml(tip.tierSet.bonusDescription)}
-                </div>
-                ${
-                  !tip.tierSet.alreadyOwned && tip.tierSet.ownedCount + 1 >= tip.tierSet.needed
-                    ? '<div class="tip-tier-ready">✦ COMPLETES TIER SET BONUS!</div>'
-                    : ''
-                }
-              </div>
-            `
-            : '';
+          const trHtml =
+            tip.transformations && tip.transformations.length > 0
+              ? tip.transformations
+                  .map((tr) => {
+                    const completes = !tr.alreadyOwned && tr.ownedCount + 1 === tr.needed;
+                    const active = tr.ownedCount >= tr.needed;
+                    const pips = Array.from({ length: tr.needed }, (_, idx) => {
+                      const filled = idx < tr.ownedCount;
+                      const nextPip = !filled && !tr.alreadyOwned && idx === tr.ownedCount;
+                      return `<span class="tip-pip ${filled ? 'filled' : nextPip ? 'next' : ''}"></span>`;
+                    }).join('');
+                    const statHtml = tr.statTokens.length > 0 ? `<div class="tip-tier-stats">${renderStatTokensHtml(tr.statTokens)}</div>` : '';
+                    return `
+                      <div class="tip-tier-box" style="--tier-col:${tr.color}">
+                        <div class="tip-tier-head">
+                          <span class="tip-tier-name">SET BONUS · ${this.escapeHtml(tr.name.toUpperCase())}</span>
+                          <span class="tip-tier-prog">${pips}<strong>${tr.ownedCount}/${tr.needed}</strong></span>
+                        </div>
+                        <div class="tip-tier-caption">
+                          ${
+                            active
+                              ? '✓ Transformation active for this run:'
+                              : completes
+                              ? '★ Picking this up activates this transformation:'
+                              : `Collect ${tr.needed} items in this set to transform:`
+                          }
+                        </div>
+                        <div class="tip-tier-explain">${this.escapeHtml(tr.plainSummary)}</div>
+                        ${statHtml}
+                      </div>
+                    `;
+                  })
+                  .join('')
+              : '';
 
           itemTooltipEl.innerHTML = `
             <div class="tip-header">
-              <strong class="tip-title" style="color:${tip.color}">${this.escapeHtml(tip.name)}</strong>
+              <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                ${tip.iconDataUrl ? `<img class="tip-item-icon pixel-art" src="${tip.iconDataUrl}" alt="" style="border-color:${tip.color}" />` : ''}
+                <strong class="tip-title" style="color:${tip.color}">${this.escapeHtml(tip.name)}</strong>
+              </div>
               <span class="tip-rarity" style="border-color:${tip.color}; color:${tip.color}">${this.escapeHtml(tip.rarity.toUpperCase())}</span>
             </div>
             <div class="tip-affinity">${this.escapeHtml(tip.affinityLabel)}</div>
-            <div class="tip-desc">${renderQualitativeHtml(tip.description)}</div>
-            ${tierHtml}
+            <div class="tip-desc">${renderFriendlyBodyHtml(tip.statTokens, tip.plainDetails, tip.description)}</div>
+            ${trHtml}
             ${
               tip.costLabel
                 ? `<div class="tip-cost ${tip.canAfford ? '' : 'unaffordable'}">${this.escapeHtml(tip.costLabel)}</div>`
@@ -2300,13 +2556,44 @@ export class AppController {
               ${this.escapeHtml(tip.actionHint)}
             </div>
           `;
+
+          // Smart viewport-clamped EID placement: never clips top/bottom/side edges even on multi-transformation items!
+          const stageW = stageWrapEl.clientWidth || 1280;
+          const stageH = stageWrapEl.clientHeight || 720;
+          const tipW = itemTooltipEl.offsetWidth || 356;
+          const tipH = itemTooltipEl.offsetHeight || 200;
+          const anchorX = (tip.stageXPct / 100) * stageW;
+          const anchorY = (tip.stageYPct / 100) * stageH;
+          const margin = 14;
+
+          let finalLeft = Math.max(tipW / 2 + margin, Math.min(stageW - tipW / 2 - margin, anchorX));
+          const aboveTop = anchorY - tipH - 72;
+          const belowTop = anchorY + 46;
+          let finalTop: number;
+          if (aboveTop >= margin) {
+            finalTop = aboveTop;
+          } else if (belowTop + tipH <= stageH - margin) {
+            finalTop = belowTop;
+          } else {
+            // Very tall tooltip near center: dock cleanly beside the pedestal without covering it or clipping top/bottom!
+            finalTop = Math.max(margin, Math.min(stageH - tipH - margin, anchorY - tipH / 2));
+            const sideRight = anchorX + 54 + tipW / 2;
+            const sideLeft = anchorX - 54 - tipW / 2;
+            finalLeft =
+              anchorX < stageW * 0.5 && sideRight + tipW / 2 <= stageW - margin
+                ? sideRight
+                : Math.max(tipW / 2 + margin, sideLeft);
+          }
+          itemTooltipEl.style.left = `${finalLeft}px`;
+          itemTooltipEl.style.top = `${finalTop}px`;
+          itemTooltipEl.style.bottom = 'auto';
         } else {
           itemTooltipEl.style.display = 'none';
           itemTooltipEl.innerHTML = '';
         }
       }
 
-      // Boss Phase Cut-in Banner!
+      // 12. Boss Phase Cut-in Banner!
       const phaseKey = snap.bossPhaseBanner ? snap.bossPhaseBanner.text : '';
       if (phaseKey !== lastBossPhaseKey) {
         lastBossPhaseKey = phaseKey;
@@ -2323,31 +2610,22 @@ export class AppController {
         }
       }
 
-      // Active Consumable & Trinket HUD + Dynamic Spec Skill Name + Custom Keybind Labels!
+      // 13. Bottom-Right Authentic Isaac Consumable / Pill / Card Slot
+      consKeyEl.textContent = snap.keyLabels.consumable;
       if (snap.consumableName) {
         consWrap.style.display = 'flex';
         consName.textContent = snap.consumableName;
         consName.style.color = snap.consumableColor;
-        consCd.textContent = `USE [${snap.keyLabels.consumable}]`;
       } else {
         consWrap.style.display = 'none';
       }
 
-      if (snap.trinketName) {
-        trinketWrap.style.display = 'flex';
-        trinketName.textContent = snap.trinketName;
-        trinketName.style.color = snap.trinketColor;
-        const ready = snap.trinketCharge >= snap.trinketMaxCharge;
-        trinketCd.textContent = ready ? `READY [${snap.keyLabels.trinket}]` : `CHARGE ${snap.trinketCharge}/${snap.trinketMaxCharge}`;
-        trinketCd.classList.toggle('cooling', !ready);
-      } else {
-        trinketWrap.style.display = 'none';
-      }
-
+      // 14. Bottom-Left Compact Skill & Dash Slots
+      dashKeyEl.textContent = snap.keyLabels.dash.slice(0, 3);
       dashNameEl.textContent = snap.dashName;
       if (snap.parryCritReady) {
         dashNameEl.style.color = '#fef08a';
-        dashCdEl.textContent = 'PARRY CRIT READY!';
+        dashCdEl.textContent = 'PARRY CRIT!';
         dashCdEl.classList.remove('cooling');
         dashCdEl.classList.add('parry-ready');
       } else {
@@ -2357,40 +2635,61 @@ export class AppController {
           dashCdEl.textContent = `${snap.dashCooldown.toFixed(1)}s`;
           dashCdEl.classList.add('cooling');
         } else {
-          dashCdEl.textContent = `READY [${snap.keyLabels.dash}]`;
+          dashCdEl.textContent = 'READY';
           dashCdEl.classList.remove('cooling');
         }
       }
 
-      skillNameEl.textContent = snap.skillName;
+      const skillKey = `${snap.skillIconId}|${snap.skillColor}|${snap.skillName}`;
+      if (skillKey !== lastSkillKey) {
+        lastSkillKey = skillKey;
+        skillNameEl.textContent = snap.skillName;
+        skillNameEl.style.color = snap.skillColor;
+        skillBoxEl.style.setProperty('--act-col', snap.skillColor);
+        skillIconEl.innerHTML = renderSkillIconSvg(snap.skillIconId, snap.skillColor, 22);
+        skillWrapEl.title = `${snap.skillName} [SPACE]: ${snap.skillDesc}`;
+        skillBoxEl.classList.remove('skill-evolved');
+        void skillBoxEl.offsetWidth;
+        skillBoxEl.classList.add('skill-evolved');
+      }
       if (snap.skillCooldown > 0.05) {
-        skillCdEl.textContent = `RECHARGING ${snap.skillCooldown.toFixed(1)}s`;
+        skillCdEl.textContent = `${snap.skillCooldown.toFixed(1)}s`;
         skillCdEl.classList.add('cooling');
       } else {
-        skillCdEl.textContent = 'READY [SPACE]';
+        skillCdEl.textContent = 'READY';
         skillCdEl.classList.remove('cooling');
       }
 
-      controlsPillEl.innerHTML = `
-        <span class="hud-key-chip"><b>WASD</b></span>
-        <span class="hud-key-chip">${inlineIcon('dash_wind', '#5eead4', 15)}<b>${this.escapeHtml(snap.keyLabels.dash)}</b></span>
-        <span class="hud-key-chip">${inlineIcon('swords', '#facc15', 15)}<b>LMB/↑↓←→</b></span>
-        <span class="hud-key-chip">${inlineIcon('key_secret', '#fef08a', 15)}<b>${this.escapeHtml(snap.keyLabels.interact)}</b></span>
-        <span class="hud-key-chip">${inlineIcon('goblin_bomb', '#fb923c', 15)}<b>${this.escapeHtml(snap.keyLabels.bomb)}</b></span>
-        <span class="hud-key-chip">${inlineIcon('trinket_orb', '#c084fc', 15)}<b>${this.escapeHtml(snap.keyLabels.trinket)}</b></span>
-        <span class="hud-key-chip">${inlineIcon('elixir_vial', '#4ade80', 15)}<b>${this.escapeHtml(snap.keyLabels.consumable)}</b></span>
-      `;
-
-      relicsEl.innerHTML = snap.collectedRelics
-        .slice(-5)
-        .map((r) => `<span class="hud-relic-chip" style="--relic-color:${r.color}" title="${this.escapeHtml(r.summary)}">${this.escapeHtml(r.name)}</span>`)
-        .join('');
-
-      if (snap.relicBanner) {
-        relicToastEl.style.display = 'block';
-        relicToastEl.textContent = `✦ ${snap.relicBanner}`;
-      } else {
-        relicToastEl.style.display = 'none';
+      // 15. Authentic Binding of Isaac Tattered-Scroll Streak Banner (Title + Subtitle)
+      const bannerText = snap.relicBanner ?? '';
+      if (bannerText !== lastBannerText) {
+        lastBannerText = bannerText;
+        if (bannerText) {
+          const clean = bannerText.replace(/^★\s*/, '');
+          const splitDash = clean.split(/\s+[—–]\s+/);
+          let title = clean;
+          let sub = '';
+          if (splitDash.length >= 2) {
+            title = splitDash[0];
+            sub = splitDash.slice(1).join(' · ');
+          } else {
+            const splitColon = clean.split(/:\s+/);
+            if (splitColon.length >= 2 && splitColon[0].length <= 26) {
+              sub = splitColon[0];
+              title = splitColon.slice(1).join(': ');
+            }
+          }
+          streakTitleEl.textContent = title;
+          streakSubEl.textContent = sub;
+          streakSubEl.style.display = sub ? 'block' : 'none';
+          relicToastEl.style.display = 'flex';
+          relicToastEl.classList.remove('animate-streak');
+          void relicToastEl.offsetWidth;
+          relicToastEl.classList.add('animate-streak');
+        } else {
+          relicToastEl.style.display = 'none';
+          relicToastEl.classList.remove('animate-streak');
+        }
       }
 
       if (
@@ -2425,7 +2724,7 @@ export class AppController {
       <div class="modal-box wide">
         <span class="crest-tag" style="margin:0 auto;">FLOOR I CLEARED · NEXT: ${this.escapeHtml(snap.nextFloorName.toUpperCase())}</span>
         <h2 class="modal-title">Choose Your Specialization</h2>
-        <p class="modal-sub">Commit to one of your 3 Classic WoW Specializations — all future Relic &amp; Tier Set drops will specialize for your spec!</p>
+        <p class="modal-sub">Commit to one of your 3 Classic WoW Specializations — permanently empowering your hero and transforming your [SPACE] ability!</p>
         <div class="spec-grid">
           ${snap.specChoices
             .map(
@@ -2436,7 +2735,15 @@ export class AppController {
                 <div class="talent-desc">${renderEffectsHtml(s.effects)}</div>
                 ${
                   s.specSkillName
-                    ? `<span class="spec-skill-pill">[SPACE] → ${this.escapeHtml(s.specSkillName)}</span>`
+                    ? `
+                      <div class="spec-skill-card" style="--spec-col:${s.color}">
+                        <div class="spec-skill-head">
+                          <span class="spec-skill-ico">${renderSkillIconSvg(s.specSkillIcon ?? 'skill_whirlwind', s.color, 20)}</span>
+                          <span class="spec-skill-title">[SPACE] ${this.escapeHtml(s.specSkillName)}</span>
+                        </div>
+                        ${s.specSkillDesc ? `<div class="spec-skill-desc">${this.escapeHtml(s.specSkillDesc)}</div>` : ''}
+                      </div>
+                    `
                     : ''
                 }
                 <span class="talent-pick-hint">CHOOSE ${this.escapeHtml(s.name.toUpperCase())} &amp; DESCEND ▶</span>
@@ -2538,20 +2845,25 @@ export class AppController {
       snap.collectedRelics.length === 0 && snap.collectedTalents.length === 0
         ? '<p style="font-size:13px; color:#94a3b8;">No Relics or Talents collected yet — explore Relic Vaults, Goblin Shops, Secret Walls, and Boss rooms!</p>'
         : [
-            ...snap.collectedRelics.map(
-              (r) => `<div class="build-item-row" style="--item-col:${r.color}; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                <div><strong>${this.escapeHtml(r.name)} (${r.rarity})</strong><div>${renderQualitativeHtml(r.summary)}</div></div>
+            ...snap.collectedRelics.map((r) => {
+              const def = getRelicById(r.id);
+              const ic = def ? `<img class="codex-item-icon pixel-art" style="width:26px; height:26px;" src="${getRelicIconDataUrl(def)}" alt="" />` : '';
+              return `<div class="build-item-row" style="--item-col:${r.color}; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <div style="display:flex; align-items:center; gap:9px;">${ic}<div><strong>${this.escapeHtml(r.name)} (${r.rarity})</strong><div>${renderQualitativeHtml(r.summary)}</div></div></div>
                 ${isPause ? `<button class="subtle-btn disenchant-btn" data-disenchant-id="${r.id}" title="Disenchant into +6g & +1 Material">DE</button>` : ''}
-              </div>`
-            ),
+              </div>`;
+            }),
             ...snap.collectedTalents.map(
               (t) => `<div class="build-item-row" style="--item-col:${t.color}"><strong>Talent: ${this.escapeHtml(t.name)}</strong><div>${renderQualitativeHtml(t.description)}</div></div>`
             ),
           ].join('');
 
     const setsAndSynergiesHtml = [
+      ...snap.activeTransformations.map(
+        (tr) => `<div class="build-item-row" style="--item-col:${tr.color}"><strong>${tr.active ? '★ ' : ''}${this.escapeHtml(tr.name)} (${tr.count}/${tr.needed})</strong><span>${this.escapeHtml(tr.description)}${tr.active ? '' : ` — Collect ${tr.needed - tr.count} more to activate`}</span></div>`
+      ),
       ...snap.activeTierSets.map(
-        (s) => `<div class="build-item-row" style="--item-col:${s.color}"><strong>${this.escapeHtml(s.name)} (${s.count}/${s.needed})</strong><span>${s.count >= s.needed ? `ACTIVE: ${this.escapeHtml(s.bonusName)}` : 'Collect 2 pieces for Set Bonus'}</span></div>`
+        (s) => `<div class="build-item-row" style="--item-col:${s.color}"><strong>${this.escapeHtml(s.name)} (${s.count}/${s.fullNeeded ?? s.needed})</strong><span>${s.fullNeeded && s.count >= s.fullNeeded && s.fullBonusName ? `★ 3PC AVATAR: ${this.escapeHtml(s.fullBonusName)}` : s.count >= s.needed ? `2PC ACTIVE: ${this.escapeHtml(s.bonusName)}` : 'Collect 2 pieces for Set Bonus, 3 for Tier Avatar'}</span></div>`
       ),
       ...snap.activeSynergies.map(
         (syn) => `<div class="build-item-row" style="--item-col:${syn.color}"><strong>SYNERGY: ${this.escapeHtml(syn.name)}</strong><span>${this.escapeHtml(syn.desc)}</span></div>`
@@ -2604,7 +2916,6 @@ export class AppController {
                   <div class="stat-kv"><span>RANGE</span><strong>${snap.liveStats.range}</strong></div>
                   <div class="stat-kv"><span>SKILL CD</span><strong>${snap.liveStats.skillCd}s</strong></div>
                 </div>
-                <div class="build-item-row" style="--item-col:#facc15"><strong>Level ${snap.level} Champion ${snap.capstones.length > 0 ? `(${snap.capstones.length} Capstones)` : ''}</strong>${snap.capstones.length > 0 ? `<span>${snap.capstones.map((c) => this.escapeHtml(c)).join(' · ')}</span>` : '<span>Slay foes & collect XP orbs to DING! (Capstones at Lv.3, Lv.6, Lv.9)</span>'}</div>
                 ${
                   snap.runReagents.thoriumOre + snap.runReagents.blackLotus + snap.runReagents.arcaneDust > 0
                     ? `<div class="build-item-row" style="--item-col:#38bdf8"><strong>Banked Run Reagents</strong><span>Thorium Ore: ${snap.runReagents.thoriumOre} · Black Lotus: ${snap.runReagents.blackLotus} · Arcane Dust: ${snap.runReagents.arcaneDust}</span></div>`

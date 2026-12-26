@@ -41,6 +41,7 @@ export interface ClassAbility {
   description: string;
   cooldown: number;
   keyHint: string;
+  iconId?: string;
 }
 
 export interface ClassDefinition {
@@ -277,17 +278,17 @@ export interface SavedRunSnapshot {
   bombs: number;
   rerolls: number;
   materials: number;
-  level: number;
-  xp: number;
-  xpToNext: number;
-  unlockedCapstones: string[];
+  level?: number;
+  xp?: number;
+  xpToNext?: number;
+  unlockedCapstones?: string[];
   activeSpecId: string | null;
   darkmoonCards?: number;
   darkmoonDeckForged?: boolean;
   saygeFortuneId?: string | null;
   runElapsedSec?: number;
   bossRushCompletedThisRun?: boolean;
-  trinketId: TrinketId | null;
+  trinketId: string | null;
   trinketCharge: number;
   consumableId: ConsumableId | null;
   enchantId: EnchantId | null;
@@ -336,6 +337,8 @@ export interface ClassSpecDef {
   name: string;
   subtitle: string;
   specSkillName?: string;
+  specSkillIcon?: string;
+  specSkillDesc?: string;
   color: string;
   description: string;
   visualTint?: string;
@@ -346,50 +349,18 @@ export interface ClassSpecDef {
   };
 }
 
-export type TrinketId =
-  | 'polymorph'
-  | 'tidal_charm'
-  | 'hearthstone'
-  | 'vanish_powder'
-  | 'giant_growth'
-  | 'goblin_mortar'
-  | 'shrink_ray'
-  | 'peasant_bell'
-  | 'skull_doom'
-  | 'six_demon_bag'
-  | 'arena_master'
-  | 'linken_boomerang';
+export type TrinketId = string;
 
 export interface ActiveTrinketDef {
-  id: TrinketId;
+  id: string;
   name: string;
   description: string;
   color: string;
-  roomCharges: number; // Rooms cleared to recharge (0 = single-use consumable)
+  roomCharges: number; // Rooms cleared to recharge (0 = free/spam or one-time; -1 = timed)
   shopCost: number;
 }
 
-export type TierSetId =
-  | 't1_might'
-  | 't2_wrath'
-  | 't1_arcanist'
-  | 't2_netherwind'
-  | 't1_giantstalker'
-  | 't2_dragonstalker'
-  | 't1_nightslayer'
-  | 't2_bloodfang'
-  | 't1_prophecy'
-  | 't2_transcendence'
-  | 't1_felheart'
-  | 't2_nemesis'
-  | 't1_lawbringer'
-  | 't2_judgment'
-  | 't1_earthfury'
-  | 't2_ten_storms'
-  | 't1_cenarion'
-  | 't2_stormrage'
-  | 't1_eclipse'
-  | 't2_nightfall';
+export type TierSetId = string;
 
 export interface TierSetDef {
   id: TierSetId;
@@ -400,6 +371,91 @@ export interface TierSetDef {
   color: string;
   piecesNeeded: number;
   bonusEffects: ItemEffects;
+  fullPiecesNeeded?: number;
+  fullBonusName?: string;
+  fullBonusDescription?: string;
+  fullBonusEffects?: ItemEffects;
+}
+
+export type TransformationId =
+  | 'guppy'
+  | 'beelzebub'
+  | 'leviathan'
+  | 'seraphim'
+  | 'spun'
+  | 'yes_mother'
+  | 'bob'
+  | 'fun_guy'
+  | 'conjoined'
+  | 'bookworm'
+  | 'stompy'
+  | 'spider_baby'
+  | 'oh_crap'
+  | 'super_bum';
+
+export type FamiliarKind =
+  | 'shooter_bolt'
+  | 'shooter_heavy'
+  | 'shooter_homing'
+  | 'shooter_laser'
+  | 'shooter_spectral'
+  | 'shooter_twin'
+  | 'shooter_rainbow'
+  | 'shooter_brim'
+  | 'shooter_demon'
+  | 'shooter_mirror'
+  | 'shooter_rotten'
+  | 'chaser_haunt'
+  | 'chaser_leech'
+  | 'chaser_gemini'
+  | 'chaser_peeper'
+  | 'chaser_spider'
+  | 'stomp_leg'
+  | 'creep_trail'
+  | 'decoy_bag'
+  | 'blocker_dry'
+  | 'bum_coin'
+  | 'bum_dark'
+  | 'bum_key'
+  | 'drop_heart'
+  | 'drop_soul'
+  | 'drop_sack'
+  | 'drop_bomb'
+  | 'drop_battery'
+  | 'drop_rune'
+  | 'turret_smart_fly';
+
+export type OrbitalKind =
+  | 'cube_meat'
+  | 'bandages'
+  | 'guardian_angel'
+  | 'distant_fly'
+  | 'forever_fly'
+  | 'halo_flies'
+  | 'sac_dagger'
+  | 'big_fan'
+  | 'best_bud'
+  | 'guillotine'
+  | 'psy_wisp'
+  | 'peeper_eye';
+
+export interface ItemIconSpec {
+  shape: string;
+  c1: string;
+  c2: string;
+  c3: string;
+  badge?: string;
+}
+
+export interface TransformationDef {
+  id: TransformationId;
+  name: string;
+  subtitle: string;
+  description: string;
+  plainSummary: string;
+  color: string;
+  needed: number;
+  effects: ItemEffects;
 }
 
 export type RunDifficulty = 'normal' | 'heroic' | 'mythic' | 'boss_rush';
@@ -796,22 +852,132 @@ export interface ItemEffects {
   glassCannon?: boolean;
   soulMagnet?: boolean;
   doubleCastChance?: number;
+  // Isaac-Inspired Composable Attack Overrides, Physics, Tradeoffs & Rule-Breakers!
+  felBeam?: boolean;
+  arcaneRing?: boolean;
+  lobbedCluster?: boolean;
+  radiantHalo?: boolean;
+  boomerangShots?: boolean;
+  orbitalShots?: boolean;
+  spectralShots?: boolean;
+  tractorBeam?: boolean;
+  soyMilk?: boolean;
+  polyphemus?: boolean;
+  proptosis?: boolean;
+  lumpOfCoal?: boolean;
+  deadEye?: boolean;
+  epiphora?: boolean;
+  crownOfLight?: boolean;
+  flight?: boolean;
+  roomShield?: boolean;
+  bulletDeflectWisp?: boolean;
+  rockBottom?: boolean;
+  sacredOrb?: boolean;
+  chaosPool?: boolean;
+  pyromaniac?: boolean;
+  mirrorFamiliar?: boolean;
+  sadBombs?: boolean;
+  scatterBombs?: boolean;
+  scarabSwarm?: boolean;
+  nineLives?: boolean;
+  shopCashback?: boolean;
+  plagueTrail?: boolean;
+  stompCrush?: boolean;
+  conjoinedVolley?: boolean;
+  // Complete 1-to-1 Binding of Isaac: Rebirth Mechanics!
+  blackHearts?: number;
+  damageScaleMult?: number;
+  fireDelayFlat?: number;
+  shotSpeedMult?: number;
+  luckFlat?: number;
+  bonusGold?: number;
+  momKnife?: boolean;
+  techLaser?: boolean;
+  drFetus?: boolean;
+  epicFetus?: boolean;
+  ludovico?: boolean;
+  monstroLung?: boolean;
+  chocolateMilk?: boolean;
+  ipecac?: boolean;
+  antiGravity?: boolean;
+  cursedEye?: boolean;
+  deathsTouch?: boolean;
+  tripleShot?: boolean;
+  quadShot?: boolean;
+  twentyTwenty?: boolean;
+  threeDollarBill?: boolean;
+  wafer?: boolean;
+  stopWatch?: boolean;
+  brokenWatch?: boolean;
+  gnawedLeaf?: boolean;
+  midasTouch?: boolean;
+  goatHead?: boolean;
+  steamSale?: boolean;
+  humbleBundle?: boolean;
+  bogoBombs?: boolean;
+  moreOptions?: boolean;
+  compassReveal?: 'layout' | 'icons' | 'secrets' | 'all';
+  fearShots?: boolean;
+  charmShots?: boolean;
+  knockbackUp?: boolean;
+  holyWater?: boolean;
+  onHitBurst?: 'blood_tears' | 'spiders' | 'flies' | 'coins' | 'hearts' | 'necro' | 'shield' | 'rage' | 'fart' | 'beams';
+  bombMod?: 'homing' | 'poison' | 'burn' | 'mega' | 'butt' | 'remote' | 'sad' | 'scatter';
+  reviveKind?: '1up' | 'ankh' | 'guppy_collar' | 'lazarus' | 'judas_shadow';
+  familiarId?: FamiliarKind;
+  orbitalId?: OrbitalKind;
+  batteryMod?: '9volt' | 'car_battery' | 'charged_baby' | 'aaa' | 'habit' | 'sharp_plug';
+  contactDamage?: number;
+  blackCandle?: boolean;
+  hiveMind?: boolean;
+  bffs?: boolean;
+  libraBalance?: boolean;
+  missingNo?: boolean;
+  championBelt?: boolean;
+  contractBelow?: boolean;
+  phdLuck?: boolean;
+  trinityShield?: boolean;
+  infamyBlock?: boolean;
+  isaacHeart?: boolean;
+  taurusRamp?: boolean;
+  continuum?: boolean;
+  flatStone?: boolean;
+  hostHat?: boolean;
 }
 
 export type RelicPoolTag =
   | 'standard'
-  | 'class_core'
-  | 'spec_relic'
+  | 'boss'
+  | 'shop'
   | 'old_god'
   | 'cathedral'
+  | 'secret'
+  | 'curse'
+  | 'library'
+  | 'observatory'
+  | 'class_core'
+  | 'spec_relic'
   | 'tier_set'
   | 'boss_trophy'
   | 'class_unlock'
   | 'faction_exalted'
   | 'profession_craft';
 
+export type IsaacDlcWave = 'rebirth' | 'afterbirth' | 'afterbirth_plus' | 'repentance';
+
 export interface RelicItemDef {
   id: string;
+  isaacId?: number;
+  dlc?: IsaacDlcWave;
+  quality?: 0 | 1 | 2 | 3 | 4;
+  itemType?: 'passive' | 'active';
+  activeCharge?: number; // 0 = free/one-time, 1..12 = room clears, -1 = timed recharge
+  activeChargeTime?: number; // seconds when activeCharge === -1
+  oneTimeUse?: boolean;
+  activeEffectId?: string;
+  activeUsage?: string;
+  icon?: ItemIconSpec;
+  pools?: RelicPoolTag[];
   name: string;
   rarity: 'Common' | 'Uncommon' | 'Rare' | 'Epic' | 'Legendary' | 'Cursed';
   summary: string;
@@ -823,6 +989,7 @@ export interface RelicItemDef {
   specId?: string;
   specLabel?: string;
   tierSetId?: TierSetId;
+  transformTags?: TransformationId[];
   unlockedByClass?: ClassId;
   factionId?: FactionId;
   professionCraftId?: string;

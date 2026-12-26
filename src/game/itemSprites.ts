@@ -1,421 +1,1879 @@
-import type { RelicItemDef } from '../types/game';
+import type { ItemIconSpec, RelicItemDef } from '../types/game';
 
 /**
- * Iconic World of Warcraft Rarity Color Palette + 17 distinct 12x12 crisp
- * pixel-art item silhouettes (staves, swords, daggers, axes, hammers, bows,
- * helms, pauldrons, chestplates/robes, gloves, boots, shields, rings, books,
- * totems/idols, belts/cloaks, and gems/vials).
+ * Per-Item 14x14 Custom Pixel-Art Icon Engine (72 Hand-Crafted Shapes + Multi-Tone Palettes + Badges).
+ * Every single collectible item renders its own distinct, shaded pixel sprite on dungeon pedestals,
+ * the HUD Active Slot, Hover Tooltips, Pause Inspector, and the Guild Codex.
  */
 
-export type ItemSilhouetteKind =
-  | 'item_staff'
-  | 'item_sword'
-  | 'item_dagger'
-  | 'item_axe'
-  | 'item_hammer'
-  | 'item_bow'
-  | 'item_helm'
-  | 'item_shoulders'
-  | 'item_chest'
-  | 'item_gloves'
-  | 'item_boots'
-  | 'item_shield'
-  | 'item_ring'
-  | 'item_book'
-  | 'item_totem'
-  | 'item_belt'
-  | 'item_gem';
-
 export const RARITY_COLORS: Record<RelicItemDef['rarity'], string> = {
-  Common: '#f1f5f9',    // Classic WoW Common White
-  Uncommon: '#22c55e',  // Classic WoW Uncommon Green
-  Rare: '#3b9eff',      // Classic WoW Rare Blue
-  Epic: '#c05eff',      // Classic WoW Epic Purple
-  Legendary: '#ff8c1a', // Classic WoW Legendary Orange
-  Cursed: '#f43f5e',    // Old God Cursed Crimson
+  Common: '#f1f5f9',    // Quality 0 — White
+  Uncommon: '#22c55e',  // Quality 1 — Green
+  Rare: '#3b9eff',      // Quality 2 — Blue
+  Epic: '#c05eff',      // Quality 3 — Purple
+  Legendary: '#ff8c1a', // Quality 4 — Orange
+  Cursed: '#f43f5e',    // Old God Pact — Crimson
 };
 
 export function getRarityColor(rarity: RelicItemDef['rarity']): string {
   return RARITY_COLORS[rarity] ?? '#3b9eff';
 }
 
-export function getRelicSilhouette(relic: Pick<RelicItemDef, 'id' | 'name'>): ItemSilhouetteKind {
-  const n = `${relic.name} ${relic.id}`.toLowerCase();
-
-  // Staves, scepters, wands, rods, staves
-  if (/(staff|stave|atiesh|benediction|lok'delar|scepter|wand|rod|charge|branch|justice)/.test(n)) {
-    return 'item_staff';
+export function qualityToRarity(q: 0 | 1 | 2 | 3 | 4): RelicItemDef['rarity'] {
+  switch (q) {
+    case 0: return 'Common';
+    case 1: return 'Uncommon';
+    case 2: return 'Rare';
+    case 3: return 'Epic';
+    case 4: return 'Legendary';
   }
-  // Daggers, shanks, dirks, kunai, fangs, fangs/shivs
-  if (/(dagger|dirk|shanker|perdition|kunai|fang|scabbard|fan of knives|shuriken|cruel barb)/.test(n)) {
-    return 'item_dagger';
-  }
-  // Axes, cleavers, halberds, reapers
-  if (/(axe|cleaver|halberd|reaper|dark edge|sul'thraze|edge)/.test(n)) {
-    return 'item_axe';
-  }
-  // Hammers, maces, pummelers, sulfuras, ironfoe, hand of edward
-  if (/(hammer|sulfuras|ironfoe|pummeler|hand of edward|mace|brazier|censer|bell|whistle)/.test(n)) {
-    return 'item_hammer';
-  }
-  // Swords, blades, warglaives, ashbringer, thunderfury, quel'serrar, scimitars, hilts
-  if (/(sword|blade|warglaive|ashbringer|quel'serrar|thunderfury|scimitar|hilt|muramasa|tsuba|ashkandi|maladath)/.test(n)) {
-    return 'item_sword';
-  }
-  // Bows, crossbows, quivers, arrows, sights
-  if (/(bow|crossbow|ashjre|rhok|quiver|arrow|sight)/.test(n)) {
-    return 'item_bow';
-  }
-  // Shields, bulwarks, bucklers, mirrors
-  if (/(shield|bulwark|buckler|aegis|redoubt|mirror)/.test(n)) {
-    return 'item_shield';
-  }
-  // Helms, crowns, hoods, cowls, covers, masks, circlets, halos, chapeaus, horns, skullcaps
-  if (/(helm|crown|hood|cowl|cover|mask|circlet|halo|chapeau|horn|skullcap|wolfshead|cap)/.test(n)) {
-    return 'item_helm';
-  }
-  // Shoulders, pauldrons, mantles, spaulders, epaulets
-  if (/(pauldron|mantle|spaulder|epaulet|shoulder|wing|plume)/.test(n)) {
-    return 'item_shoulders';
-  }
-  // Chestplates, robes, vestments, garb, shrouds, cloaks, hides, pelts, armor, scarf, veil
-  if (/(breastplate|chest|robe|vestment|garb|shroud|cloak|hide|pelt|armor|scarf|veil|barkskin|tabard)/.test(n)) {
-    return 'item_chest';
-  }
-  // Gloves, gauntlets, bracers, wristwraps
-  if (/(glove|gauntlet|bracer|wristwrap|arm|hand of justice)/.test(n)) {
-    return 'item_gloves';
-  }
-  // Boots, sabatons, greaves, tabi
-  if (/(boot|sabaton|greave|tabi)/.test(n)) {
-    return 'item_boots';
-  }
-  // Rings, bands, signets, seals, coils
-  if (/(ring|band|signet|seal|coil)/.test(n)) {
-    return 'item_ring';
-  }
-  // Tomes, grimoires, librams, scrolls
-  if (/(tome|grimoire|libram|scroll|blessing|prayer)/.test(n)) {
-    return 'item_book';
-  }
-  // Totems, idols, skulls, chalices, urns, lanterns, phylacteries, ankhs, satchels, pouches
-  if (/(totem|idol|skull|chalice|urn|lantern|phylactery|ankh|satchel|pouch|tentacle|essence)/.test(n)) {
-    return 'item_totem';
-  }
-  // Belts, girdles, chokers, collars, medallions, reins, crests, emblems, talismans, charms
-  if (/(belt|girdle|choker|collar|medallion|reins|crest|emblem|talisman|charm|feather|lotus|blossom|seed)/.test(n)) {
-    return 'item_belt';
-  }
-  // Gems, prisms, crystals, shards, tears, rubies, vials, flasks, lenses, eyes, runestones
-  return 'item_gem';
 }
 
 type Grid = string[];
-type Palette = Record<string, string>;
 
-const ITEM_GRIDS: Record<ItemSilhouetteKind, Grid> = {
-  // Diagonal Warcraft Wizard Staff with glowing orb top!
-  item_staff: [
-    '.......OOOO.',
-    '......OAWWAO',
-    '.....OAAWWYO',
-    '.....OAAAYYO',
-    '......OOYOO.',
-    '.....OOBO...',
-    '....OBBO....',
-    '...OBBO.....',
-    '..OBBO......',
-    '.OBBO.......',
-    '.OBO........',
-    '.OO.........',
+// Legend:
+// '.' transparent | 'O' outline (#0d111a) | 'A' primary (c1) | 'D' shaded c1
+// 'B' secondary (c2) | 'C' accent/glow (c3) | 'W' highlight (#f8fafc)
+const ICON_SHAPES: Record<string, Grid> = {
+  // 1. Bulbs, Herbs, Mushrooms & Food
+  onion: [
+    '......OO......',
+    '.....OCCO.....',
+    '......OO......',
+    '....OOAAOO....',
+    '...OAWAAAAO...',
+    '..OAWAAAAAAO..',
+    '..OAAAAAAAAO..',
+    '..OAAOAAOAAO..',
+    '..OAAOAAOAAO..',
+    '..ODAAWWAADO..',
+    '...ODAAAADO...',
+    '....OODDDO....',
+    '.....OOOO.....',
+    '..............',
   ],
-  // Diagonal Broadsword / Blade
-  item_sword: [
-    '.........OOO',
-    '........OWWO',
-    '.......OAWWO',
-    '......OAAWOO',
-    '.....OAAWO..',
-    '....OAAWO...',
-    '..OOAAWO....',
-    '..OYYWO.....',
-    '...OYYO.....',
-    '..OBBOYO....',
-    '.OYYO.OO....',
-    '.OOO........',
+  mushroom: [
+    '....OOOOOO....',
+    '..OOAAAAAAOO..',
+    '.OAWWAAWAAADO.',
+    '.OAAWAAWAAADO.',
+    'OAAAAAACAAAADO',
+    'OAAWAAACAAWADO',
+    'OOOOOOOOOOOOOO',
+    '....OBBWBO....',
+    '....OBBBBO....',
+    '....OBBBBO....',
+    '....OBBBBO....',
+    '....OBBBBO....',
+    '.....OOOO.....',
+    '..............',
   ],
-  // Curved Rogue Dagger
-  item_dagger: [
-    '........OOO.',
-    '.......OWWO.',
-    '......OAWWO.',
-    '.....OAAWO..',
-    '....OAAWO...',
-    '...OAAWO....',
-    '..OYYOO.....',
-    '...OYYO.....',
-    '..OBBOO.....',
-    '.OBBO.......',
-    '.OOO........',
-    '............',
+  mushroom_tall: [
+    '.....OOOO.....',
+    '...OOAAAAOO...',
+    '..OAWAAWAAAO..',
+    '..OAAAAAAAAO..',
+    '.OAAWAAAAWADO.',
+    '..OOOOOOOOOO..',
+    '.....OBBO.....',
+    '.....OBBO.....',
+    '.....OBBO.....',
+    '....OBBBBO....',
+    '....OBBBBO....',
+    '....OBBBBO....',
+    '.....OOOO.....',
+    '..............',
   ],
-  // Heavy Battleaxe / Cleaver
-  item_axe: [
-    '....OOOOO...',
-    '...OAWWAAO..',
-    '..OAAWWAAYO.',
-    '..OAAWAAYYO.',
-    '...OAAABBO..',
-    '....OOBBO...',
-    '....OBBO....',
-    '...OBBO.....',
-    '..OBBO......',
-    '.OBBO.......',
-    '.OOO........',
-    '............',
+  meat: [
+    '.........OOO..',
+    '........OWBBO.',
+    '.......OBBBO..',
+    '....OOOOOO....',
+    '..OOAAAAAAOO..',
+    '.OAWWWAAAAAAO.',
+    '.OAAWAAABAAAO.',
+    'OAAAAAABBBAAAO',
+    'OAAAAABBBBAAAO',
+    '.OAAAABBBAAAO.',
+    '.ODAAAAAAAADO.',
+    '..OODDDDDDOO..',
+    '....OOOOOO....',
+    '..............',
   ],
-  // War Hammer / Mace
-  item_hammer: [
-    '....OOOOOO..',
-    '...OAAWWAAO.',
-    '..OAAWWWWAAO',
-    '..OAAYYYYAAO',
-    '...OOBBBBOO.',
-    '....OOBBO...',
-    '....OBBO....',
-    '...OBBO.....',
-    '..OBBO......',
-    '.OBBO.......',
-    '.OOO........',
-    '............',
+  feast: [
+    '..............',
+    '....OOOOOO....',
+    '..OOCCCCCCOO..',
+    '.OCWCCCCCCWCO.',
+    '.OCCCCCCCCCCO.',
+    'OOAAAAAAAAAAOO',
+    'OAWAAAAAAAAAAO',
+    'OAAABBBBBBAAAO',
+    'OAAAAAAAAAAAAO',
+    '.OODDDDDDDDOO.',
+    '..OBBBBBBBBO..',
+    '...OOOOOOOO...',
+    '..............',
+    '..............',
   ],
-  // Curved Hunter Bow & Arrow
-  item_bow: [
-    '....OOOO....',
-    '..OOBBBBOO..',
-    '.OBB...OBYO.',
-    '.OB....O.WO.',
-    'OB....O..WO.',
-    'OB...O...WO.',
-    'OB..O....WO.',
-    '.OB.O...OWO.',
-    '.OBB...OBYO.',
-    '..OOBBBBOO..',
-    '....OOOO....',
-    '............',
+  apple: [
+    '.......OO.....',
+    '......OBCO....',
+    '......OBO.....',
+    '...OOOAAOOO...',
+    '..OAWAAAAAAO..',
+    '.OAWWAAAAAAAOO',
+    '.OAAAAAAAAAAA.',
+    '.OAAAAAAAAAAO.',
+    '.OAAAAAAAAAAO.',
+    '..OAAAAAAAADO.',
+    '..ODAAAAAAADO.',
+    '...OODDDDOOO..',
+    '.....OOOO.....',
+    '..............',
   ],
-  // Horned Classic Warcraft Helm / Crown
-  item_helm: [
-    '.OO......OO.',
-    'OWO.OOOO.OWO',
-    '.OAOAAAAOAO.',
-    '..OAAWWAAO..',
-    '..OAAAAAAO..',
-    '..OAYOOYAO..',
-    '..OAAOOAAO..',
-    '..OAAWWAAO..',
-    '..OAAAAAAO..',
-    '...OAAAAO...',
-    '....OOOO....',
-    '............',
+  leaf: [
+    '.........OOOO.',
+    '.......OOAAAO.',
+    '......OAWAAAO.',
+    '.....OAAWAAAO.',
+    '....OAAAACAAO.',
+    '...OAAACCAAAO.',
+    '..OAAACCAAADO.',
+    '..OAAACCAAADO.',
+    '..OAACCAAADO..',
+    '...OACCAAOO...',
+    '..OBOOOOO.....',
+    '.OBO..........',
+    '.OO...........',
+    '..............',
   ],
-  // Chunky Warcraft Pauldrons / Mantle
-  item_shoulders: [
-    '............',
-    '..OOO..OOO..',
-    '.OAAAO.AAAO.',
-    'OAWAAOOAAWAO',
-    'OAAAAOOAAAAO',
-    'OAYYYOOYYYAO',
-    'OAAAAOOAAAAO',
-    '.OAAAO.AAAO.',
-    '..OOO..OOO..',
-    '............',
-    '............',
-    '............',
+  flower: [
+    '.....OOOO.....',
+    '....OAAAAO....',
+    '..OOOAAWWOOO..',
+    '.OAAOCCCCOAAO.',
+    '.OAAOCWWCOAAO.',
+    '..OOOCCCCOOO..',
+    '....OAAAAO....',
+    '.....OOOO.....',
+    '......OBO.....',
+    '....OOBBOO....',
+    '....OBBBBO....',
+    '......OBO.....',
+    '......OOO.....',
+    '..............',
   ],
-  // Breastplate / Robes
-  item_chest: [
-    '..OOO..OOO..',
-    '.OAAAO.AAAO.',
-    'OAAWAAAAWAAO',
-    'OAAAAYYAAAAO',
-    '.OAAAWWAAAO.',
-    '..OAAYYAAO..',
-    '..OAAAAAAO..',
-    '..OAAYYAAO..',
-    '..OAAAAAAO..',
-    '..OAAWWAAO..',
-    '..OOOOOOOO..',
-    '............',
+  clover: [
+    '....OO..OO....',
+    '...OAAOOAAO...',
+    '...OAWAAWAO...',
+    '.OOAAAAAAAAOO.',
+    'OAAWAAAAAAWAAO',
+    'OAAAAACCCAAAAO',
+    '.OOAAAACCAAOO.',
+    '...OAAACCAAO..',
+    '...OADDDDAO...',
+    '....OOOBOO....',
+    '......OBO.....',
+    '.....OBO......',
+    '.....OO.......',
+    '..............',
   ],
-  // Armored Gauntlets / Gloves
-  item_gloves: [
-    '............',
-    '...O.O.O.O..',
-    '..OAOAOAOAO.',
-    '..OAAAAAAAO.',
-    '.OAAAWWAAAO.',
-    '.OAAAAAAAAO.',
-    '..OAAYYAAO..',
-    '..OAAAAAAO..',
-    '..OYYYYYYO..',
-    '...OOOOOO...',
-    '............',
-    '............',
+  bean: [
+    '..............',
+    '.....OOOOO....',
+    '...OOAAAAAO...',
+    '..OAWWAAAAAO..',
+    '..OAAWAAAAAO..',
+    '..OAAAAOOOO...',
+    '..OAAAAO......',
+    '..OAAAAO......',
+    '..OAAAAAO.....',
+    '..ODAAAAAO....',
+    '...ODDDDDDO...',
+    '....OOOOOO....',
+    '..............',
+    '..............',
   ],
-  // Armored Sabatons / Boots
-  item_boots: [
-    '............',
-    '....OOOOO...',
-    '....OAAAO...',
-    '....OAWYO...',
-    '....OAAAO...',
-    '...OAAAAO...',
-    '..OAAAAAO...',
-    '.OAAWAAAAO..',
-    '.OAAAAAAAOO.',
-    '.OYYYYYYYYO.',
-    '..OOOOOOOO..',
-    '............',
+  bone: [
+    '..OOO....OOO..',
+    '.OWAAO..OAAWO.',
+    '.OAAAO..OAAAO.',
+    '..OAAOOOOAAO..',
+    '...OAAAAAAO...',
+    '....OAAAAO....',
+    '....OAAAAO....',
+    '...OAAAAAAO...',
+    '..OAAOOOOAAO..',
+    '.OAAAO..OAAAO.',
+    '.OADDO..ODDAO.',
+    '..OOO....OOO..',
+    '..............',
+    '..............',
   ],
-  // Warcraft Tower Shield / Buckler
-  item_shield: [
-    '..OOOOOOOO..',
-    '.OYYYYYYYYO.',
-    '.OYAAAAAAYO.',
-    '.OYAAWWAAYO.',
-    '.OYAWWWWAYO.',
-    '.OYAAWWAAYO.',
-    '..OYAAAAYO..',
-    '..OYAAAAYO..',
-    '...OYAAYO...',
-    '....OYYO....',
-    '.....OO.....',
-    '............',
+  tooth: [
+    '....OOOOOO....',
+    '...OWWAAAAO...',
+    '..OWWAAAAAAO..',
+    '..OAAAAAAAAO..',
+    '..OAAAAAAAAO..',
+    '..OAAAAAAAADO.',
+    '...OAAAAAAADO.',
+    '...OAAOOAAADO.',
+    '...OAAOOAAAO..',
+    '...OAAO.OAAO..',
+    '...ODO...ODO..',
+    '....O.....O...',
+    '..............',
+    '..............',
   ],
-  // Jeweled Signet Ring
-  item_ring: [
-    '....OOOO....',
-    '...OAWWAO...',
-    '...OAAWAO...',
-    '..OOYYYYOO..',
-    '.OYYOOOOYYO.',
-    '.OYO....OYO.',
-    '.OYO....OYO.',
-    '.OYO....OYO.',
-    '.OYYOOOOYYO.',
-    '..OYYYYYYO..',
-    '...OOOOOO...',
-    '............',
+
+  // 2. Eyes, Lenses & Spectacles
+  eye: [
+    '..............',
+    '....OOOOOO....',
+    '..OOWWWWWWOO..',
+    '.OWWWAAAAWWWO.',
+    'OWWWAAWWAAWWWO',
+    'OWWAAWCCWAAWWO',
+    'OWWAAWCCWAAWWO',
+    'OWWWAAAAAAWWWO',
+    '.OWWWAAAAWWWO.',
+    '..OOWWWWWWOO..',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+    '..............',
   ],
-  // Spellbook / Grimoire / Libram
-  item_book: [
-    '..OOOOOOOO..',
-    '.OAAAAAAAAO.',
-    '.OAWWAAWWAAO',
-    '.OAWAAAAWAAO',
-    '.OAWWAAWWAAO',
-    '.OAAAAAAAAO.',
-    '.OYYYYYYYYO.',
-    '.OAWWWWWWAO.',
-    '.OAAAAAAAAO.',
-    '..OOOOOOOO..',
-    '............',
-    '............',
+  third_eye: [
+    '.....OOOO.....',
+    '...OOCCCCOO...',
+    '..OCWWCCWWCO..',
+    '..OCCCCCCCCO..',
+    '.OOAAAAAAAAOO.',
+    'OAWWWAAAAWWWDO',
+    'OAWOOWAAWOOWDO',
+    'OAWOOWAAWOOWDO',
+    'OAWWWAAAAWWWDO',
+    '.OOAAAAAAAAOO.',
+    '...OODDDDOO...',
+    '.....OOOO.....',
+    '..............',
+    '..............',
   ],
-  // Totem / Idol / Chalice / Skull
-  item_totem: [
-    '....OOOO....',
-    '...OAWWAO...',
-    '..OAAWWAAO..',
-    '...OAAAAO...',
-    '..OOYYYYOO..',
-    '..OAAWWAAO..',
-    '...OAAAAO...',
-    '..OOBBBBOO..',
-    '..OBBYYBBO..',
-    '..OOOOOOOO..',
-    '............',
-    '............',
+  spectacles: [
+    '..............',
+    '..............',
+    '..OOOO..OOOO..',
+    '.OAAAAOOAAAAO.',
+    'OAWCCCAAWCCCAO',
+    'OACWWCAACWWCAO',
+    'OACCCCAAWCCCAO',
+    '.OAAAAOOAAAAO.',
+    '..OOOO..OOOO..',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
   ],
-  // Belt / Medallion / Crest
-  item_belt: [
-    '............',
-    '............',
-    '............',
-    '.OOOOOOOOOO.',
-    'OBBBYYYYBBBO',
-    'OBBYAWWAYBBO',
-    'OBBYAAAAYBBO',
-    'OBBBYYYYBBBO',
-    '.OOOOOOOOOO.',
-    '............',
-    '............',
-    '............',
+  prism: [
+    '......OO......',
+    '.....OWAO.....',
+    '....OWWAAO....',
+    '...OWWAAAAO...',
+    '...OWAACAAO...',
+    '..OWWACWCAAO..',
+    '..OWACCCCAAO..',
+    '.OWACCCCCCAAO.',
+    '.OWBBBBBBBBBO.',
+    'OABBBBBBBBBBDO',
+    'OOOOOOOOOOOOOO',
+    '..............',
+    '..............',
+    '..............',
   ],
-  // Faceted Magical Gem / Crystal / Prism
-  item_gem: [
-    '.....OO.....',
-    '....OWWO....',
-    '...OAWWAO...',
-    '..OAAWWAAO..',
-    '.OAAAWWAAAO.',
-    '.OAAAAAAAAO.',
-    '..OAAYYAAO..',
-    '...OAAAAO...',
-    '....OAAO....',
-    '.....OO.....',
-    '............',
-    '............',
+  mirror: [
+    '....OOOOOO....',
+    '...OBBBBBBO...',
+    '..OBCCCCCCBO..',
+    '..OBCWWCCCBO..',
+    '..OBCWCCCCBO..',
+    '..OBCCCCCCBO..',
+    '..OBCCCCWCBO..',
+    '...OBBBBBBO...',
+    '....OOBBOO....',
+    '.....OBBO.....',
+    '.....OBBO.....',
+    '....OBBBBO....',
+    '.....OOOO.....',
+    '..............',
+  ],
+
+  // 3. Hearts, Blood & Soul Essences
+  heart: [
+    '..............',
+    '..OOOO..OOOO..',
+    '.OAAAAOOAAAAO.',
+    'OAWWAAAAAAAAAO',
+    'OAWAAAAAAAAAAO',
+    'OAAAAAAAAAAAAO',
+    'OAAAAAAAAAAAADO',
+    '.OAAAAAAAAAADO',
+    '..OAAAAAAAADO.',
+    '...OAAAAAADO..',
+    '....OAAAADO...',
+    '.....OAADO....',
+    '......OOO.....',
+    '..............',
+  ],
+  heart_sacred: [
+    '....OOOOOO....',
+    '...OCCCCCCOO..',
+    '..OOCOOOOCCO..',
+    '.OAAAAOOAAAAO.',
+    'OAWWAAAAAAAAAO',
+    'OAWAAWCCWAAAAO',
+    'OAAAAWCCWAAAAO',
+    '.OAAAAAAAAAAO.',
+    '..OAAAAAAAADO.',
+    '...OAAAAAADO..',
+    '....OAAAADO...',
+    '.....OAADO....',
+    '......OOO.....',
+    '..............',
+  ],
+  heart_winged: [
+    '.OO........OO.',
+    'OBBO.OOOO.OBBO',
+    'OBBBOAAAAOBBBO',
+    '.OBBAAAAAAABBO',
+    '..OBAAAAAAABO.',
+    '..OAAAAAAAAAO.',
+    '...OAAAAAAADO.',
+    '....OAAAAADO..',
+    '.....OAAADO...',
+    '......OADO....',
+    '.......OO.....',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  drop: [
+    '......OO......',
+    '.....OAAO.....',
+    '....OAWAAO....',
+    '....OAWAAO....',
+    '...OAWAAAAO...',
+    '..OAWAAAAAAO..',
+    '..OAAAAAAAAO..',
+    '..OAAAAAAAAO..',
+    '..OAAAAAAAADO.',
+    '..ODAAAAAAADO.',
+    '...ODDDDDDDO..',
+    '....OOOOOOO...',
+    '..............',
+    '..............',
+  ],
+
+  // 4. Potions, Vials, Syringes, Milk & Chalices
+  potion: [
+    '.....OOOO.....',
+    '.....OBBO.....',
+    '....OOBBOO....',
+    '.....OAAO.....',
+    '....OAAAAO....',
+    '...OAWAAAAO...',
+    '..OAWAAAAAAO..',
+    '..OAAACCCAAO..',
+    '..OAACCCCCAO..',
+    '..OACCCCCCCDO.',
+    '..ODCCCCCCDO..',
+    '...OODDDDOO...',
+    '....OOOOOO....',
+    '..............',
+  ],
+  vial: [
+    '.....OOOO.....',
+    '.....OBBO.....',
+    '.....OAAO.....',
+    '....OAWAAO....',
+    '....OAWAAO....',
+    '....OACAAO....',
+    '....OACCCO....',
+    '....OACCCO....',
+    '....OACCCO....',
+    '....OACCCO....',
+    '....ODCCDO....',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+  ],
+  syringe: [
+    '..........OO..',
+    '.........OBBO.',
+    '........OBBO..',
+    '.......OOBOO..',
+    '......OAWAAO..',
+    '.....OAWCCAAO.',
+    '....OAWCCCAAO.',
+    '...OAWCCCAAO..',
+    '...OACCCCAAO..',
+    '..OOBBAAAAO...',
+    '.OBB..OOOO....',
+    'OWO...........',
+    'OO............',
+    '..............',
+  ],
+  milk: [
+    '....OOOOOO....',
+    '...OAAAAAAO...',
+    '..OAWWWWWWAO..',
+    '..OAWWWWWWAO..',
+    '..OAWWWWWWAO..',
+    '..OAWWWWWWAO..',
+    '..OAWCCCCWAO..',
+    '..OAWCCCCWAO..',
+    '..OAWWWWWWAO..',
+    '..OAWWWWWWAO..',
+    '..ODDDDDDDDO..',
+    '...OOOOOOOO...',
+    '..............',
+    '..............',
+  ],
+  chalice: [
+    '..OOOOOOOOOO..',
+    '.OBBCCCCCCBBO.',
+    '.OBWCCCCCCBBO.',
+    '..OBBCCCCBBO..',
+    '...OBBBBBBO...',
+    '....OBBBBO....',
+    '.....OBBO.....',
+    '.....OBBO.....',
+    '.....OBBO.....',
+    '....OBBBBO....',
+    '..OOBBBBBBOO..',
+    '..OOOOOOOOOO..',
+    '..............',
+    '..............',
+  ],
+  cauldron: [
+    '....OOOOOO....',
+    '...OCCWWCCO...',
+    '..OCCCCCCCCO..',
+    '.OOOOOOOOOOOO.',
+    '.OAAWAAAAAAAO.',
+    'OAAWAAAAAAAAAO',
+    'OAAAAAAAAAAAAO',
+    'OAAAAAAAAAAAAO',
+    '.OAAAAAAAAADO.',
+    '..OODDDDDDOO..',
+    '..OAO....OAO..',
+    '..OO......OO..',
+    '..............',
+    '..............',
+  ],
+  pill: [
+    '..............',
+    '..............',
+    '....OOOOOO....',
+    '..OOAAABBBBO..',
+    '.OAWWAABBBWBO.',
+    '.OAAAAABBBBBO.',
+    '.OAAAAABBBBBO.',
+    '.ODAAAABBBDBO.',
+    '..OODDDDDDOO..',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+
+  // 5. Weapons, Blades, Staves & Tools
+  knife: [
+    '..........OO..',
+    '.........OWAO.',
+    '........OWWAO.',
+    '.......OWWAAO.',
+    '......OWWAAO..',
+    '.....OWWAAO...',
+    '....OWWAAO....',
+    '...OOAAAO.....',
+    '..OBBBOO......',
+    '.OBBBBO.......',
+    '.OBBBO........',
+    '..OOO.........',
+    '..............',
+    '..............',
+  ],
+  sword: [
+    '..........OOO.',
+    '.........OWWAO',
+    '........OWWAAO',
+    '.......OWWAAO.',
+    '......OWWAAO..',
+    '.....OWWAAO...',
+    '..OOOWWAAO....',
+    '..OCCCCWO.....',
+    '...OCCCO......',
+    '..OBBOCOO.....',
+    '.OCCO..OO.....',
+    '.OOO..........',
+    '..............',
+    '..............',
+  ],
+  scythe: [
+    '..OOOOOOOOO...',
+    '.OWWWAAAAAAOO.',
+    'OWWWAAAAAAAABO',
+    'OAAOOOOOOOBBBO',
+    '.OO......OBBO.',
+    '........OBBO..',
+    '.......OBBO...',
+    '......OBBO....',
+    '.....OBBO.....',
+    '....OBBO......',
+    '...OBBO.......',
+    '..OBBO........',
+    '..OOO.........',
+    '..............',
+  ],
+  axe: [
+    '......OOOOO...',
+    '....OOAAAAAO..',
+    '...OAWWAAAAAO.',
+    '...OAWWAAABBO.',
+    '...OAAAAABBOO.',
+    '....OOAAABBO..',
+    '......OOBBO...',
+    '......OBBO....',
+    '.....OBBO.....',
+    '....OBBO......',
+    '...OBBO.......',
+    '..OBBO........',
+    '..OOO.........',
+    '..............',
+  ],
+  hammer: [
+    '....OOOOOO....',
+    '...OAWWWAAO...',
+    '..OAWWWAAAAO..',
+    '..OAAAAAAAAO..',
+    '..ODDDDDDDDO..',
+    '....OOBBOO....',
+    '.....OBBO.....',
+    '.....OBBO.....',
+    '.....OBBO.....',
+    '.....OBBO.....',
+    '.....OBBO.....',
+    '....OCCCCO....',
+    '.....OOOO.....',
+    '..............',
+  ],
+  staff: [
+    '.......OOOO...',
+    '......OCWWCO..',
+    '.....OCCWWCCO.',
+    '.....OCCCCCCOO',
+    '......OOBBBO..',
+    '.....OOBBO....',
+    '....OBBO......',
+    '...OBBO.......',
+    '..OBBO........',
+    '.OBBO.........',
+    '.OBO..........',
+    '.OO...........',
+    '..............',
+    '..............',
+  ],
+  bow: [
+    '......OOOO....',
+    '....OOBBBO....',
+    '...OBB..OAO...',
+    '..OBB...OAO...',
+    '..OBO...OAO...',
+    '.OBB....OAO...',
+    '.OBO..OOOOO...',
+    '.OBB....OAO...',
+    '..OBO...OAO...',
+    '..OBB...OAO...',
+    '...OBB..OAO...',
+    '....OOBBBO....',
+    '......OOOO....',
+    '..............',
+  ],
+  spoon: [
+    '.......OOOO...',
+    '......OWWAAO..',
+    '.....OWWAAAAO.',
+    '.....OAAAAAAO.',
+    '.....OAAAAAADO',
+    '......OAAAADO.',
+    '.....OOBBBOO..',
+    '....OBBO......',
+    '...OBBO.......',
+    '..OBBO........',
+    '.OBBO.........',
+    '.OOO..........',
+    '..............',
+    '..............',
+  ],
+  razor: [
+    '..............',
+    '..OOOOOOOOOO..',
+    '.OAWWWWWWWAAO.',
+    '.OAAOOAAOOAAO.',
+    '.OAAOCCCCOAAO.',
+    '.OAAOOAAOOAAO.',
+    '.OAWWWWWWWAAO.',
+    '..OOOOOOOOOO..',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  wire: [
+    '......OO......',
+    '.....OAAO.....',
+    '......OAO.....',
+    '.....OAAO.....',
+    '....OAAAO.....',
+    '...OAO.OAO....',
+    '..OAO...OAO...',
+    '.OAO.....OAO..',
+    'OAO.......OAO.',
+    'OOOOOOOOOOOOOO',
+    '.OAAAAAAAAAAO.',
+    '..OOOOOOOOOO..',
+    '..............',
+    '..............',
+  ],
+  nail: [
+    '...OOOOOOOO...',
+    '..OAWWWAAAAO..',
+    '...OOOOOOOO...',
+    '.....OAAO.....',
+    '.....OAAO.....',
+    '.....OAAO.....',
+    '.....OAAO.....',
+    '.....OAAO.....',
+    '.....OADO.....',
+    '.....OADO.....',
+    '......OO......',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  claw: [
+    '..OO...OO..OO.',
+    '.OWAO.OWAOOWAO',
+    '.OAAO.OAAOOAAO',
+    '..OAAOOAAOOAAO',
+    '..OAAAAAAAAAAO',
+    '...OAAAAAAAAO.',
+    '...OAAAAAAAADO',
+    '....OAAAAAADO.',
+    '....ODDDDDDO..',
+    '.....OOOOOO...',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  shovel: [
+    '.......OOOO...',
+    '......OBBBBO..',
+    '......OB..BO..',
+    '......OBBBBO..',
+    '.......OBBO...',
+    '.......OBBO...',
+    '......OBBO....',
+    '.....OAAAO....',
+    '....OAWAAAO...',
+    '...OAWAAAAAO..',
+    '...OAAAAAAADO.',
+    '....OAAAAADO..',
+    '.....OOOOOO...',
+    '..............',
+  ],
+  scissors: [
+    '..OO......OO..',
+    '.OAAO....OAAO.',
+    '.OAOAO..OAOAO.',
+    '..OAAO..OAAO..',
+    '...OAAOOAAO...',
+    '....OAAAAO....',
+    '....OWCCWO....',
+    '...OWWAAWWO...',
+    '..OWWAOOWWAAO.',
+    '..OAAO..OAAO..',
+    '.OAAO....OAAO.',
+    '.OOO......OOO.',
+    '..............',
+    '..............',
+  ],
+
+  // 6. Bombs, Tech & Engineering
+  bomb: [
+    '........OO....',
+    '.......OCCO...',
+    '......OBO.....',
+    '.....OOOO.....',
+    '...OOAAAAOO...',
+    '..OAWWAAAAAO..',
+    '.OAWWAAAAAAAOO',
+    '.OAAAAAAAAAAAO',
+    '.OAAAAAAAAAAAO',
+    '.OAAAAAAAAAADO',
+    '..OAAAAAAAADO.',
+    '...OODDDDDDO..',
+    '....OOOOOOO...',
+    '..............',
+  ],
+  mega_bomb: [
+    '.......OOO....',
+    '......OCWCO...',
+    '.....OOBOO....',
+    '..OOOOOOOOOO..',
+    '.OAWWWAAAAAAO.',
+    'OAWWWAAAAACAAO',
+    'OAAAAACCCCAAAO',
+    'OAAAAACCCCAAAO',
+    'OAAAAACCCCAAAO',
+    'OAAAAAAAAAAAADO',
+    '.OAAAAAAAAAADO',
+    '..OODDDDDDDOO.',
+    '....OOOOOOOO..',
+    '..............',
+  ],
+  crosshair: [
+    '......OO......',
+    '....OOCCOO....',
+    '...OOCOOCCO...',
+    '..OCO.OO.OCO..',
+    '.OCO..OO..OCO.',
+    '.OC...OO...CO.',
+    'OOOOOOCCOOOOOO',
+    '.OC...OO...CO.',
+    '.OCO..OO..OCO.',
+    '..OCO.OO.OCO..',
+    '...OOCOOCCO...',
+    '....OOCCOO....',
+    '......OO......',
+    '..............',
+  ],
+  fetus_jar: [
+    '...OOOOOOOO...',
+    '...OBBBBBBO...',
+    '..OOCCCCCCOO..',
+    '..OCWWCCCCCO..',
+    '..OCWAAWCCCO..',
+    '..OCAAAAACCO..',
+    '..OCAAOAACCO..',
+    '..OCAAAAACCO..',
+    '..OCWAAAACCO..',
+    '..OCCCCCCCCO..',
+    '...OBBBBBBO...',
+    '...OOOOOOOO...',
+    '..............',
+    '..............',
+  ],
+  battery: [
+    '.....OOOO.....',
+    '....OBBBBO....',
+    '...OOOOOOOO...',
+    '...OAAAAAAO...',
+    '...OAWCCCCO...',
+    '...OAWCCCCO...',
+    '...OACCCCCO...',
+    '...OACCCCCO...',
+    '...OACCCCCO...',
+    '...OAAAAAAO...',
+    '...ODDDDDDO...',
+    '...OOOOOOOO...',
+    '..............',
+    '..............',
+  ],
+  gear: [
+    '.....OOOO.....',
+    '..OO.OAAO.OO..',
+    '.OAAOOAAOOAAO.',
+    '..OAAAAAAAAO..',
+    '..OAAOOOOAAO..',
+    'OOOAOCCCCOAOOO',
+    'OAAAOCCCCOAAAO',
+    'OOOAOCCCCOAOOO',
+    '..OAAOOOOAAO..',
+    '..OAAAAAAAADO.',
+    '.OADOOADOOADO.',
+    '..OO.OADO.OO..',
+    '.....OOOO.....',
+    '..............',
+  ],
+  magnet: [
+    '..OOO....OOO..',
+    '.OCCC....CCCO.',
+    '.OCCC....CCCO.',
+    '.OAAA....AAAO.',
+    '.OAAA....AAAO.',
+    '.OAAA....AAAO.',
+    '.OAAA....AAAO.',
+    '.OAAAO..OAAAO.',
+    '..OAAOOOOAAO..',
+    '..OAAAAAAAAO..',
+    '...OODDDDOO...',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+  ],
+  stopwatch: [
+    '.....OOOO.....',
+    '......OBO.....',
+    '...OOOBBOOO...',
+    '..OBBWWWWBBO..',
+    '.OBWWWWWOWWBO.',
+    '.OBWWWWWOWWBO.',
+    '.OBWWWWWCCWBO.',
+    '.OBWWWWWWWWBO.',
+    '.OBWWWWWWWWBO.',
+    '..OBBWWWWBBO..',
+    '...OOBBBBOO...',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+  ],
+
+  // 7. Tomes, Dice, Maps, Relics & Candles
+  book: [
+    '..OOOOOOOOO...',
+    '.OAWWWAAAAAO..',
+    '.OAWAAAAAAAO..',
+    '.OAAACCCCAAO..',
+    '.OAAACWWCAAO..',
+    '.OAAACCCCAAO..',
+    '.OAAAAAAAAAO..',
+    '.OAAAAAAAAAO..',
+    '.OAAAAAAAAAO..',
+    '.OAAAAAAAAAO..',
+    '.OBBBBBBBBBO..',
+    '..OOWWWWWWO...',
+    '...OOOOOOOO...',
+    '..............',
+  ],
+  scroll: [
+    '...OOOOOOOO...',
+    '..OBWWWWWWBO..',
+    '...OAWWWWAAO..',
+    '...OAWCCWAAO..',
+    '...OAWWWAAAO..',
+    '...OAWCCWAAO..',
+    '...OAWWWAAAO..',
+    '...OAWCCWAAO..',
+    '...OAWWWWAAO..',
+    '..OBWWWWWWBO..',
+    '...OOOOOOOO...',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  dice: [
+    '..............',
+    '..OOOOOOOOOO..',
+    '.OAWWWWWWWAAO.',
+    '.OAWAAAAAAWAO.',
+    '.OAAWAAAAWAAO.',
+    '.OAAAWAAWAAAO.',
+    '.OAAAAWWAAAAO.',
+    '.OAAAWAAWAAAO.',
+    '.OAAWAAAAWAAO.',
+    '.OAWAAAAAAWAO.',
+    '.ODDDDDDDDDDO.',
+    '..OOOOOOOOOO..',
+    '..............',
+    '..............',
+  ],
+  hourglass: [
+    '..OOOOOOOOOO..',
+    '..OBBBBBBBBO..',
+    '...OAWWWWAAO..',
+    '...OAWCCWAAO..',
+    '....OACCCAO...',
+    '.....OACCO....',
+    '.....OACCO....',
+    '....OACCCAO...',
+    '...OACCCCCAO..',
+    '...OACCCCCAO..',
+    '..OBBBBBBBBO..',
+    '..OOOOOOOOOO..',
+    '..............',
+    '..............',
+  ],
+  compass: [
+    '....OOOOOO....',
+    '..OOBBBBBBOO..',
+    '.OBBWWCCWWBBO.',
+    '.OBWWCCCCWWBO.',
+    '.OBWCCWWCCWBO.',
+    '.OBWWAAAAWWBO.',
+    '.OBWWWAAWWWBO.',
+    '.OBWWWWWWWWBO.',
+    '..OOBBBBBBOO..',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  map: [
+    '..............',
+    '.OOOOOOOOOOOO.',
+    'OAWWWBWWWBWWWO',
+    'OAWCCBWWWBWWWO',
+    'OAWWWBWWWBCCWO',
+    'OAWWWBCCCBWWWO',
+    'OAWWWBWWWBWWWO',
+    'OAWWWBWWWBWWWO',
+    'OADDDADDDADDDO',
+    '.OOOOOOOOOOOO.',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  candle: [
+    '......OO......',
+    '.....OCCO.....',
+    '....OCWWCO....',
+    '....OCCCCO....',
+    '.....OOOO.....',
+    '....OAWAAO....',
+    '....OAWAAO....',
+    '....OAAAAO....',
+    '....OAAAAO....',
+    '....OAAAAO....',
+    '...OBBBBBBO...',
+    '...OOOOOOOO...',
+    '..............',
+    '..............',
+  ],
+  lantern: [
+    '.....OOOO.....',
+    '....OB..BO....',
+    '...OBBBBBBO...',
+    '...OACWWCAO...',
+    '..OACWWWWCAO..',
+    '..OACWWWWCAO..',
+    '..OACCCCCCAO..',
+    '..OACCCCCCAO..',
+    '...OBBBBBBO...',
+    '....OBBBBO....',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  orb: [
+    '....OOOOOO....',
+    '..OOAAAAAAOO..',
+    '.OAWWWAAAAAAO.',
+    '.OAWWAAACAAAO.',
+    'OAWAAAACCCAAAO',
+    'OAAAAACCCCCAAO',
+    'OAAAAACCCCCAAO',
+    'OAAAAAACCCAAAO',
+    '.OAAAAAAAAADO.',
+    '.ODAAAAAAAADO.',
+    '..OODDDDDDOO..',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+  ],
+  crystal: [
+    '......OO......',
+    '.....OWAO.....',
+    '....OWWAAO....',
+    '...OWWAAAAO...',
+    '..OWWAAAAAAO..',
+    '..OAAACCCAAO..',
+    '..OAAACCCAAO..',
+    '...OAAAAAAO...',
+    '...OAAAAADO...',
+    '....OAAADO....',
+    '.....OADO.....',
+    '......OO......',
+    '..............',
+    '..............',
+  ],
+  rune_stone: [
+    '....OOOOOO....',
+    '...OAAAAAAO...',
+    '..OAWCCCCAAO..',
+    '..OACWAAACAO..',
+    '..OAAACCCAAO..',
+    '..OAAAACAAAO..',
+    '..OAAACCCAAO..',
+    '..OAAACCAAAO..',
+    '..OAAAAAAAADO.',
+    '...OAAAAAADO..',
+    '....OOOOOOO...',
+    '..............',
+    '..............',
+    '..............',
+  ],
+
+  // 8. Sigils, Symbols, Halos & Occult Marks
+  brimstone: [
+    '......OO......',
+    '....OOCCOO....',
+    '...OCWWWWCO...',
+    '....OOCCOO....',
+    '...OOCCCCOO...',
+    '.....OCCO.....',
+    '.....OCCO.....',
+    '...OOCCCCOO...',
+    '..OCWWCCWWCO..',
+    '.OCWOCOOOCWCO.',
+    '.OCCO.OO.OCCO.',
+    '..OO......OO..',
+    '..............',
+    '..............',
+  ],
+  pentagram: [
+    '......OO......',
+    '....OOCCOO....',
+    '..OOACWWCAOO..',
+    '.OAAOCWWCOAAO.',
+    '.OCCCCCCCCCCO.',
+    '.OAAOCCCCOAAO.',
+    '.OAAOCCCCOAAO.',
+    '..OACWOOWCAO..',
+    '..OCWO..OWCO..',
+    '...OO....OO...',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  halo: [
+    '..............',
+    '....OOOOOO....',
+    '..OOCCCCCCOO..',
+    '.OCWWOOOOOWCO.',
+    '.OCCO....OCCO.',
+    '.OCCO....OCCO.',
+    '.OCCO....OCCO.',
+    '.OCWWOOOOOWCO.',
+    '..OOCCCCCCOO..',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  cross: [
+    '.....OOOO.....',
+    '.....OCCO.....',
+    '.....OCWO.....',
+    '..OOOCCWCOOO..',
+    '..OCCCCCCCCO..',
+    '..OCCCCCCCCO..',
+    '..OOOCCWCOOO..',
+    '.....OCCO.....',
+    '.....OCCO.....',
+    '.....OCCO.....',
+    '.....OCCO.....',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+  ],
+  ankh: [
+    '....OOOOOO....',
+    '...OCWWWWCO...',
+    '...OCOOOOCCO..',
+    '...OCOOOOCCO..',
+    '....OCCCCO....',
+    '..OOCCCCCCOO..',
+    '..OCCCCCCCCO..',
+    '....OCCCCO....',
+    '.....OCCO.....',
+    '.....OCCO.....',
+    '.....OCCO.....',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+  ],
+  zodiac: [
+    '....OOOOOO....',
+    '..OOAAAAAAOO..',
+    '.OAACCCCCCAAO.',
+    '.OACWAAAAWCAO.',
+    'OACAAWWWWAAACO',
+    'OACAAWCCWAAACO',
+    'OACAAWWWWAAACO',
+    '.OACWAAAAWCAO.',
+    '.OAACCCCCCAAO.',
+    '..OODDDDDDOO..',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+    '..............',
+  ],
+
+  // 9. Armor, Clothing, Crowns, Wings & Jewelry
+  crown: [
+    '..............',
+    '..OO..OO..OO..',
+    '.OCCOOCCOOCCO.',
+    '.OCWOCWWCOWCO.',
+    '.OCCCCCCCCCCO.',
+    '.OCCAACCAAOCO.',
+    '.OCCCCCCCCCCO.',
+    '.OBBBBBBBBBBO.',
+    '..OOOOOOOOOO..',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  helm: [
+    '....OOOOOO....',
+    '...OAWWWAAO...',
+    '..OAWWAAAAAO..',
+    '..OAAAAAAAAO..',
+    '.OAAACCCCAAAO.',
+    '.OAAOOOOOOAAO.',
+    '.OAAOCCCCOAAO.',
+    '.OAAO.OO.OAAO.',
+    '.OAAO....OAAO.',
+    '..OO......OO..',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  cloak: [
+    '....OOOOOO....',
+    '...OACCCCAAO..',
+    '..OAWAAAAAAAO.',
+    '..OAWAAAAAAAOO',
+    '.OAWAAAAAAAAAO',
+    '.OAAAAAAAAAAA.',
+    '.OAAAAAAAAAAO.',
+    '.OAAAAAAAAAAO.',
+    'OAAAAAAAAAAAADO',
+    'OAAAOAAAAOAAADO',
+    '.OOO.OOOO.OOO.',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  robe: [
+    '....OO..OO....',
+    '...OAAOOAAO...',
+    '..OAWCCCCWAO..',
+    '.OAWAAAAAAWAO.',
+    '.OAAOAAAAOAAO.',
+    '..OO.OAAO.OO..',
+    '....OAAAAO....',
+    '...OAAAAAAO...',
+    '...OAAAAAAO...',
+    '..OAAAAAAAADO.',
+    '..ODDDDDDDDDO.',
+    '...OOOOOOOOO..',
+    '..............',
+    '..............',
+  ],
+  shield: [
+    '..OOOOOOOOOO..',
+    '.OAWWWAAAAAAO.',
+    '.OAWWACCCAAAO.',
+    '.OAAAWCCCAAAO.',
+    '.OAAACCCCCAAO.',
+    '.OAAACCCCCAAO.',
+    '..OAAACCCAAO..',
+    '..OAAAAAAAADO.',
+    '...OAAAAAADO..',
+    '....OAAAADO...',
+    '.....OAADO....',
+    '......OOO.....',
+    '..............',
+    '..............',
+  ],
+  wings: [
+    '.OOO......OOO.',
+    'OWWAO....OAWWO',
+    'OWWAAO..OAAWWO',
+    'OAAAAO..OAAAAO',
+    '.OAAAAOOAAAAO.',
+    '.OAAACCCCAAAO.',
+    '..OAAAACAAAO..',
+    '..OAAO..OAAO..',
+    '...OO....OO...',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  ring: [
+    '.....OOOO.....',
+    '....OCWWCO....',
+    '...OCCCCCCOO..',
+    '..OOBOOOOOBO..',
+    '.OBBO....OBBO.',
+    '.OBO......OBO.',
+    '.OBO......OBO.',
+    '.OBBO....OBBO.',
+    '..OOBBBBBBOO..',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  collar: [
+    '..............',
+    '..............',
+    '...OOOOOOOO...',
+    '..OAWWWAAAAO..',
+    '.OAWAAAAAAAAO.',
+    '.OAAOOOOOOAAO.',
+    '.OAAO....OAAO.',
+    '.OAAOCCCCOAAO.',
+    '..OOCCCCCCOO..',
+    '....OCCCCO....',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  belt: [
+    '..............',
+    '..............',
+    '..............',
+    '.OOOOOOOOOOOO.',
+    'OAAAOCCCCOAAAO',
+    'OAAAOCCWCOAAAO',
+    'OAAAOCCCCOAAAO',
+    'OAAAOCCCCOAAAO',
+    '.OOOOOOOOOOOO.',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  boots: [
+    '....OOOO......',
+    '....OAAAO.....',
+    '....OAWAAO....',
+    '....OAAAAO....',
+    '....OAAAAO....',
+    '....OAAAAOOO..',
+    '....OAAAAAAAO.',
+    '....OAAAAAAAOO',
+    '....OAAAAAAAAO',
+    '....OBBBBBBBBO',
+    '....OOOOOOOOOO',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  gloves: [
+    '....OO.OO.OO..',
+    '...OAAOAAOAAO.',
+    '..OAWAAAAAAAO.',
+    '.OOAWAAAAAAAO.',
+    'OAAWAAAAAAAAO.',
+    '.OAAAAAAAAAAO.',
+    '..OAAAAAAAAAO.',
+    '..OAAACCCCAAO.',
+    '..OAAAAAAAAAO.',
+    '...OOOOOOOOO..',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+
+  // 10. Heads, Skulls, Horns, Masks & Trophies
+  skull: [
+    '....OOOOOO....',
+    '..OOWWWWWWOO..',
+    '.OWWWAAAAWWWO.',
+    '.OWAAAAAAAAWO.',
+    '.OWAOOWWOOWAO.',
+    '.OWAOOWWOOWAO.',
+    '.OWAAAAAAAAWO.',
+    '..OWAAOOAAWO..',
+    '...OWWWWWWO...',
+    '...OWOOWOWO...',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  cat_head: [
+    '..OO......OO..',
+    '.OAAO....OAAO.',
+    '.OAAOOOOOOAAO.',
+    '.OAWAAAAAAAAO.',
+    'OAWAAOAAOAAAAO',
+    'OAAAACAAOCAAAO',
+    'OAAAAAAAAAAAAO',
+    '.OAAAABBBAAAO.',
+    '.ODAAAAAAAAADO',
+    '..OODDDDDDDOO.',
+    '....OOOOOOO...',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  wolf_head: [
+    '.OO........OO.',
+    '.OAAO....OAAO.',
+    '..OAAOOOOAAO..',
+    '..OAWAAAAAAO..',
+    '.OAAOCCCCOAAO.',
+    '.OAAOAAAAOAAO.',
+    '.OAAAAWWAAAAO.',
+    '..OAAAWWAAAO..',
+    '...OAAOOAAO...',
+    '....OAAAAO....',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  demon_head: [
+    '.OO........OO.',
+    'OCCO......OCCO',
+    '.OCCOOOOOOCCO.',
+    '..OAWAAAAAAO..',
+    '.OAAAOAAOAAAO.',
+    '.OAAACAAOCAAO.',
+    '.OAAAAAAAAAAO.',
+    '..OAAWWWWAAO..',
+    '..ODAAAAAAADO.',
+    '...OODDDDOOO..',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  mask: [
+    '....OOOOOO....',
+    '..OOAAAAAAOO..',
+    '.OAWWAAAAAAAO.',
+    '.OAAOOAAOOAAO.',
+    '.OAAOOAAOOAAO.',
+    '.OAAAAAAAAAAO.',
+    '.OAAOCCCCOAAO.',
+    '..OAAOOOOAAO..',
+    '...OAAAAAADO..',
+    '....OODDOOO...',
+    '......OOO.....',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  horn: [
+    '..........OO..',
+    '.........OAAO.',
+    '........OAWAAO',
+    '.......OAWAAO.',
+    '......OAWAAO..',
+    '.....OAAAAO...',
+    '....OAAAAO....',
+    '...OAAAAO.....',
+    '..OCCCCO......',
+    '.OCCCCO.......',
+    '.OOOOO........',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  feather: [
+    '..........OO..',
+    '........OOAAO.',
+    '.......OAWAAO.',
+    '......OAWAAAO.',
+    '.....OAAWAAAO.',
+    '....OAAWAAADO.',
+    '...OAAWAAADO..',
+    '..OAAWAAADO...',
+    '..OAWAAADO....',
+    '..OBOOOOO.....',
+    '.OBO..........',
+    '.OO...........',
+    '..............',
+    '..............',
+  ],
+  tail: [
+    '........OOOO..',
+    '.......OAAAAO.',
+    '......OAWAAAO.',
+    '.......OOAAAO.',
+    '........OAAAO.',
+    '.......OAAAO..',
+    '......OAAAO...',
+    '.....OAAAO....',
+    '....OAAAO.....',
+    '...OAAAO......',
+    '..OAAAO.......',
+    '..OOOO........',
+    '..............',
+    '..............',
+  ],
+
+  // 11. Familiars, Swarm Bugs, Spiders & Companions
+  familiar_baby: [
+    '....OOOOOO....',
+    '...OAWWWAAO...',
+    '..OAWAAAAAAO..',
+    '..OAAOAAOAAO..',
+    '..OAAOAAOAAO..',
+    '..OAAAAAAAAO..',
+    '...OOBBBBOO...',
+    '..OBBCCCCBBO..',
+    '..OBBBBBBBBO..',
+    '...OBB..BBO...',
+    '...OOO..OOO...',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  familiar_demon: [
+    '..OO......OO..',
+    '...OOAAAAOO...',
+    '..OAWAAAAAAO..',
+    '..OAACAAOCAO..',
+    '..OAAAAAAAAO..',
+    '.OOBBBBBBBBOO.',
+    'OB.OBCCCCBO.BO',
+    '...OBBBBBBO...',
+    '...OBB..BBO...',
+    '....OO..OO....',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  familiar_angel: [
+    '....OOOOOO....',
+    '...OCCCCCCOO..',
+    '...OAWWWAAO...',
+    '..OAWAAAAAAO..',
+    '..OAAOAAOAAO..',
+    '.OOAAAAAAAAOO.',
+    'OWWOBBBBBBOWWO',
+    '.OO.OBBBBO.OO.',
+    '....OBBBBO....',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  familiar_fly: [
+    '.OOO......OOO.',
+    'OWWWO....OWWWO',
+    'OWWWO.OO.OWWWO',
+    '.OOOOAAAAOOOO.',
+    '....OAWAAO....',
+    '...OAACCAAO...',
+    '...OAAAAAAO...',
+    '....OAAAADO...',
+    '.....OOOO.....',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  familiar_spider: [
+    '..............',
+    '.OO........OO.',
+    '..OAO.OO.OAO..',
+    '...OOAAAAOO...',
+    '.OO.OAWAAO.OO.',
+    'OAAOOACCAAOAAO',
+    '.OO.OAAAAO.OO.',
+    '..OAOAAAAOAO..',
+    '.OAO.OOOO.OAO.',
+    '.OO........OO.',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  familiar_ghost: [
+    '....OOOOOO....',
+    '...OWWWWWWO...',
+    '..OWWAAAAWWO..',
+    '..OWAOOAOWWO..',
+    '..OWAOOAOWWO..',
+    '..OWAAAAAAWO..',
+    '..OWAAAAAAWO..',
+    '..OWAAAAAAWO..',
+    '..OWAWAAWAWO..',
+    '..OWO.OO.OWO..',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  familiar_golem: [
+    '...OOOOOOOO...',
+    '..OAWWWAAAAO..',
+    '..OAACAAACAO..',
+    '..OAAAAAAAAO..',
+    '.OOBBBBBBBBOO.',
+    'OAAOBCCCCBOAAO',
+    'OAAOBBBBBBOAAO',
+    '.OO.OBBBBO.OO.',
+    '...OBB..BBO...',
+    '...OOO..OOO...',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  familiar_leech: [
+    '..............',
+    '......OOOOO...',
+    '....OOAAAAAO..',
+    '...OAWWAAAAAO.',
+    '..OAWAAOAAAAO.',
+    '..OAAAAOAAAAO.',
+    '..OAAAAAAAAO..',
+    '...OAAAAAAO...',
+    '....OAAAAAO...',
+    '.....OCCCCO...',
+    '......OOOO....',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  cube: [
+    '..............',
+    '..OOOOOOOOOO..',
+    '.OAWWWWWWWAAO.',
+    '.OAWAAAAAAWAO.',
+    '.OAWAAOOAAWAO.',
+    '.OAWAAOOAAWAO.',
+    '.OAWAAAAAAWAO.',
+    '.OAWABBBBAAAO.',
+    '.OAWAAAAAAWAO.',
+    '.ODDDDDDDDDDO.',
+    '..OOOOOOOOOO..',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  web: [
+    '..OO..OO..OO..',
+    '...O..OO..O...',
+    '.OOOOOOOOOOOO.',
+    '...O.OOOO.O...',
+    '..OO.O..O.OO..',
+    'OOOO.O..O.OOOO',
+    '..OO.O..O.OO..',
+    '...O.OOOO.O...',
+    '.OOOOOOOOOOOO.',
+    '...O..OO..O...',
+    '..OO..OO..OO..',
+    '..............',
+    '..............',
+    '..............',
+  ],
+
+  // 12. Loot, Economy, Keys, Coins, Sacks & Chests
+  coin: [
+    '....OOOOOO....',
+    '..OOAAAAAAOO..',
+    '.OAWWAAAAAAAO.',
+    '.OAWAAWWAAAAO.',
+    'OAWAAWCCWAAAAO',
+    'OAAAAWCCWAAAAO',
+    'OAAAAWCCWAAAAO',
+    'OAAAAAWWAAAAAO',
+    '.OAAAAAAAAADO.',
+    '.ODAAAAAAAADO.',
+    '..OODDDDDDOO..',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+  ],
+  key: [
+    '....OOOOOO....',
+    '...OAWWWAAO...',
+    '...OAOOOOAO...',
+    '...OAOOOOAO...',
+    '...OAAAAAAO...',
+    '.....OAAO.....',
+    '.....OAAO.....',
+    '.....OAAOOO...',
+    '.....OAAOAO...',
+    '.....OAAOOO...',
+    '.....OADO.....',
+    '......OO......',
+    '..............',
+    '..............',
+  ],
+  sack: [
+    '.....OOOO.....',
+    '....OAAAAO....',
+    '.....OBBO.....',
+    '...OOCCCCOO...',
+    '..OAWAAAAAAO..',
+    '.OAWAAAAAAAAO.',
+    '.OAAAAAAAAAAO.',
+    '.OAAACCCCAAAO.',
+    '.OAAAAAAAAAAO.',
+    '.ODAAAAAAAADO.',
+    '..OODDDDDDOO..',
+    '....OOOOOO....',
+    '..............',
+    '..............',
+  ],
+  chest: [
+    '..............',
+    '..OOOOOOOOOO..',
+    '.OAWWWAAAAAAO.',
+    '.OAAAAAAAAAAO.',
+    '.OBBBBBBBBBBO.',
+    '.OBBBCCCCBBBO.',
+    '.OAAAOCCOOAAO.',
+    '.OAAAAAAAAAAO.',
+    '.OAAAAAAAAADO.',
+    '.ODDDDDDDDDDO.',
+    '..OOOOOOOOOO..',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  bell: [
+    '......OO......',
+    '.....OAAO.....',
+    '....OAWAAO....',
+    '...OAWAAAAO...',
+    '...OAAAAAAO...',
+    '...OAAAAAAO...',
+    '..OAAAAAAAAO..',
+    '..OAAAAAAAAO..',
+    '.OCCCCCCCCCCO.',
+    '..OOOOCCOOOO..',
+    '......OO......',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  card: [
+    '...OOOOOOOO...',
+    '..OAWWWWWWAO..',
+    '..OAWCCCCWAO..',
+    '..OAWCWWCWAO..',
+    '..OAWCCCCWAO..',
+    '..OAWWWWWWAO..',
+    '..OAWCCCCWAO..',
+    '..OAWCWWCWAO..',
+    '..OAWCCCCWAO..',
+    '..OAWWWWWWAO..',
+    '...OOOOOOOO...',
+    '..............',
+    '..............',
+    '..............',
   ],
 };
 
-const iconCache = new Map<string, HTMLCanvasElement>();
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '8');
+  return [
+    parseInt(full.slice(0, 2), 16) || 128,
+    parseInt(full.slice(2, 4), 16) || 128,
+    parseInt(full.slice(4, 6), 16) || 128,
+  ];
+}
 
-export function getRelicItemSprite(relic: Pick<RelicItemDef, 'id' | 'name' | 'rarity'>): HTMLCanvasElement {
-  const silhouette = getRelicSilhouette(relic);
-  const rarityCol = getRarityColor(relic.rarity);
-  const key = `${silhouette}_${rarityCol}`;
-  const cached = iconCache.get(key);
+function shadeHex(hex: string, factor: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return `#${[clamp(r * factor), clamp(g * factor), clamp(b * factor)]
+    .map((n) => n.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+function drawBadge(ctx: CanvasRenderingContext2D, badge: string | undefined, accent: string): void {
+  if (!badge) return;
+  ctx.fillStyle = '#0d111a';
+  if (badge === 'star' || badge === 'spark') {
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(11, 1, 1, 3);
+    ctx.fillRect(10, 2, 3, 1);
+  } else if (badge === 'plus') {
+    ctx.fillStyle = '#0d111a';
+    ctx.fillRect(9, 0, 5, 5);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(11, 1, 1, 3);
+    ctx.fillRect(10, 2, 3, 1);
+  } else if (badge === 'horns') {
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(2, 0, 2, 2);
+    ctx.fillRect(10, 0, 2, 2);
+  } else if (badge === 'halo') {
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(4, 0, 6, 1);
+  } else if (badge === 'flame') {
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(10, 1, 3, 3);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(11, 2, 1, 2);
+  } else if (badge === 'frost') {
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(11, 0, 1, 4);
+    ctx.fillRect(9, 2, 5, 1);
+  } else if (badge === 'poison') {
+    ctx.fillStyle = '#84cc16';
+    ctx.fillRect(10, 10, 2, 3);
+    ctx.fillRect(11, 9, 1, 1);
+  } else if (badge === 'bolt') {
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(11, 0, 2, 2);
+    ctx.fillRect(10, 2, 2, 2);
+    ctx.fillRect(11, 4, 1, 1);
+  } else if (badge === 'drop' || badge === 'blood') {
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(11, 9, 2, 3);
+    ctx.fillRect(11, 8, 1, 1);
+  } else if (badge === 'heart') {
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(9, 1, 2, 2);
+    ctx.fillRect(12, 1, 2, 2);
+    ctx.fillRect(10, 2, 3, 2);
+    ctx.fillRect(11, 4, 1, 1);
+  } else if (badge === 'wings') {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 3, 2, 4);
+    ctx.fillRect(12, 3, 2, 4);
+  } else if (badge === 'crack') {
+    ctx.fillStyle = '#0d111a';
+    ctx.fillRect(6, 4, 1, 2);
+    ctx.fillRect(7, 6, 1, 2);
+    ctx.fillRect(6, 8, 1, 2);
+  } else if (badge === 'dice1') {
+    ctx.fillStyle = accent;
+    ctx.fillRect(6, 6, 2, 2);
+  } else if (badge === 'dice4') {
+    ctx.fillStyle = accent;
+    ctx.fillRect(4, 4, 2, 2);
+    ctx.fillRect(8, 4, 2, 2);
+    ctx.fillRect(4, 8, 2, 2);
+    ctx.fillRect(8, 8, 2, 2);
+  } else if (badge === 'dice6') {
+    ctx.fillStyle = accent;
+    ctx.fillRect(4, 3, 2, 2);
+    ctx.fillRect(8, 3, 2, 2);
+    ctx.fillRect(4, 6, 2, 2);
+    ctx.fillRect(8, 6, 2, 2);
+    ctx.fillRect(4, 9, 2, 2);
+    ctx.fillRect(8, 9, 2, 2);
+  } else if (badge === 'dice20') {
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(5, 5, 4, 4);
+    ctx.fillStyle = '#0d111a';
+    ctx.fillRect(6, 6, 2, 2);
+  } else if (badge === 'dice100') {
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(3, 5, 2, 4);
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(6, 5, 2, 4);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(9, 5, 2, 4);
+  } else if (badge === 'active') {
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(1, 1, 2, 2);
+  }
+}
+
+function buildFallbackIconSpec(relic: Pick<RelicItemDef, 'id' | 'name' | 'color' | 'rarity' | 'icon'>): ItemIconSpec {
+  if (relic.icon) return relic.icon;
+  const col = relic.color || getRarityColor(relic.rarity);
+  return {
+    shape: 'orb',
+    c1: col,
+    c2: '#cbd5e1',
+    c3: '#fef08a',
+  };
+}
+
+const spriteCache = new Map<string, HTMLCanvasElement>();
+const dataUrlCache = new Map<string, string>();
+
+export function getRelicSprite(
+  relic: Pick<RelicItemDef, 'id' | 'name' | 'color' | 'rarity' | 'icon'>
+): HTMLCanvasElement {
+  const spec = buildFallbackIconSpec(relic);
+  const key = `${relic.id}|${spec.shape}|${spec.c1}|${spec.c2}|${spec.c3}|${spec.badge ?? ''}`;
+  const cached = spriteCache.get(key);
   if (cached) return cached;
 
-  const grid = ITEM_GRIDS[silhouette];
-  const palette: Palette = {
-    O: '#0b0d14',
-    A: rarityCol,
-    W: '#ffffff',
-    Y:
-      relic.rarity === 'Legendary'
-        ? '#fef08a'
-        : relic.rarity === 'Epic'
-        ? '#f5d0fe'
-        : relic.rarity === 'Uncommon'
-        ? '#86efac'
-        : relic.rarity === 'Common'
-        ? '#cbd5e1'
-        : '#facc15',
-    B: '#7c5533',
-  };
-
-  const h = grid.length;
-  const w = grid[0].length;
+  const grid = ICON_SHAPES[spec.shape] ?? ICON_SHAPES.orb;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = 14;
+  canvas.height = 14;
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
-  for (let y = 0; y < h; y++) {
+  const pal: Record<string, string> = {
+    O: '#0d111a',
+    A: spec.c1,
+    D: shadeHex(spec.c1, 0.66),
+    B: spec.c2,
+    C: spec.c3,
+    W: '#f8fafc',
+  };
+
+  for (let y = 0; y < grid.length; y++) {
     const row = grid[y];
-    for (let x = 0; x < w; x++) {
+    for (let x = 0; x < row.length; x++) {
       const ch = row[x];
-      if (ch === '.' || !palette[ch]) continue;
-      ctx.fillStyle = palette[ch];
+      if (ch === '.' || !pal[ch]) continue;
+      ctx.fillStyle = pal[ch];
       ctx.fillRect(x, y, 1, 1);
     }
   }
 
-  iconCache.set(key, canvas);
+  drawBadge(ctx, spec.badge, spec.c3);
+  spriteCache.set(key, canvas);
   return canvas;
+}
+
+export const getRelicItemSprite = getRelicSprite;
+
+export function getRelicIconDataUrl(
+  relic: Pick<RelicItemDef, 'id' | 'name' | 'color' | 'rarity' | 'icon'>
+): string {
+  const cached = dataUrlCache.get(relic.id);
+  if (cached) return cached;
+  const sprite = getRelicSprite(relic);
+  const url = sprite.toDataURL();
+  dataUrlCache.set(relic.id, url);
+  return url;
+}
+
+export function getAvailableIconShapes(): string[] {
+  return Object.keys(ICON_SHAPES);
 }
